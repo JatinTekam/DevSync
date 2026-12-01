@@ -1,0 +1,69 @@
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+
+export type AuthUser = {
+  id: string;
+  email: string;
+};
+
+type ApiErrorBody = {
+  error?: {
+    code?: string;
+    message?: string;
+  };
+};
+
+export class AuthApiError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = "AuthApiError";
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+  });
+
+  if (!response.ok) {
+    let body: ApiErrorBody = {};
+    try {
+      body = (await response.json()) as ApiErrorBody;
+    } catch {
+      // Use the fallback message if the response isn't JSON.
+    }
+
+    throw new AuthApiError(
+      body.error?.code ?? "REQUEST_FAILED",
+      body.error?.message ?? "The request could not be completed.",
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export function login(input: { email: string; password: string }) {
+  return request<{ user: AuthUser; accessToken: string }>(
+    "/api/v1/auth/login",
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export function refreshSession() {
+  return request<{ user: AuthUser; accessToken: string }>(
+    "/api/v1/auth/refresh",
+    { method: "POST" },
+  );
+}
+
+export function logout() {
+  return request<void>("/api/v1/auth/logout", { method: "POST" });
+}
