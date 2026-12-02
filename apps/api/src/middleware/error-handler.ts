@@ -50,10 +50,21 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     }
   }
 
+  // logger.error(
+  //   { errorName: error instanceof Error ? error.name : "UnknownError" },
+  //   "Unhandled API error",
+  // );
+
   logger.error(
-    { errorName: error instanceof Error ? error.name : "UnknownError" },
-    "Unhandled API error",
-  );
+  {
+    errorName: error instanceof Error ? error.name : "UnknownError",
+    ...(error instanceof Prisma.PrismaClientKnownRequestError
+      ? { prismaCode: error.code, prismaMeta: error.meta }
+      : {}),
+    ...(error instanceof Error ? { message: error.message } : {}),
+  },
+  "Unhandled API error",
+);
 
   res.status(500).json({
     error: {

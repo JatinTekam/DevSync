@@ -1,8 +1,16 @@
 import type { RequestHandler } from "express";
 import type { LoginInput, RegisterInput } from "./auth.schemas.js";
-import { getCurrentUser, InvalidRefreshTokenError, login, logoutSession, REFRESH_TOKEN_TTL_MS, refreshSession, register } from "./auth.service.js";
+import {
+  getCurrentUser,
+  InvalidRefreshTokenError,
+  login,
+  logoutSession,
+  REFRESH_TOKEN_TTL_MS,
+  refreshSession,
+  register,
+} from "./auth.service.js";
 import { env } from "../../config/env.js";
-import type { Request,Response } from "express";
+import type { Request, Response } from "express";
 import { AuthenticationRequiredError } from "../../middleware/require-auth.js";
 
 const refreshCookieName = "devsync_refresh";
@@ -12,7 +20,11 @@ export const registerController: RequestHandler<
   unknown,
   RegisterInput
 > = async (req, res) => {
+  res.locals.usernameAttempt = req.body.email;
   const result = await register(req.body);
+  res.locals.userId = result.user.id;
+  res.locals.username = result.user.email;
+  delete res.locals.usernameAttempt;
   res.status(201).json(result);
 };
 
@@ -21,8 +33,11 @@ export const loginController: RequestHandler<
   unknown,
   LoginInput
 > = async (req, res) => {
+  res.locals.usernameAttempt = req.body.email;
   const { user, accessToken, refreshToken } = await login(req.body);
-
+  res.locals.userId = user.id;
+  res.locals.username = user.email;
+  delete res.locals.usernameAttempt;
   res.cookie("devsync_refresh", refreshToken, {
     httpOnly: true,
     secure: env.NODE_ENV === "production",
@@ -67,6 +82,9 @@ export const refreshController: RequestHandler = async (req, res) => {
 
   try {
     const result = await refreshSession(rawToken);
+
+    res.locals.userId = result.user.id;
+    res.locals.username = result.user.email;
 
     res.cookie(refreshCookieName, result.refreshToken, {
       ...refreshCookieOptions,

@@ -50,7 +50,7 @@ export async function register(input: RegisterInput) {
     type: argon2.argon2id,
   });
 
-    return await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: { email: input.email, passwordHash },
         select: { id: true, email: true },
@@ -84,7 +84,7 @@ export async function register(input: RegisterInput) {
       });
 
       return { user, organization, membership };
-    });
+    },{maxWait: 10_000});
 }
 
 export async function login(input: LoginInput) {
@@ -111,16 +111,16 @@ export async function login(input: LoginInput) {
 
   return {
     user: { id: user.id, email: user.email },
-    accessToken: await createAccessToken(user.id),
+    accessToken: await createAccessToken(user.id, user.email),
     refreshToken,
   };
 }
 
 
-async function createAccessToken(userId: string): Promise<string> {
+async function createAccessToken(userId: string, email:string): Promise<string> {
   const secret = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
 
-  return new SignJWT({})
+  return new SignJWT({email})
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer("devsync-api")
     .setAudience("devsync-web")
@@ -194,7 +194,7 @@ export async function refreshSession(rawToken: string) {
     return {
       ok: true as const,
       user,
-      accessToken: await createAccessToken(user.id),
+      accessToken: await createAccessToken(user.id, user.email),
       refreshToken: nextRefreshToken,
       expiresAt: current.expiresAt,
     };
@@ -212,23 +212,30 @@ export async function refreshSession(rawToken: string) {
   };
 }
 
-export async function logoutSession(rawToken: string | undefined): Promise<void> {
-  if (!rawToken) return;
+export async function logoutSession(rawToken: string | undefined): Promise<{userId: string; username: string} | null> {
+  if (!rawToken) return null;
 
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
 
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const token = await tx.refreshToken.findUnique({
       where: { tokenHash },
-      select: { familyId: true },
+      select: { familyId: true,
+        user:{select:{id: true, email: true}},
+      },
     });
 
-    if (!token) return;
+    if (!token) return null;
 
     await tx.refreshToken.updateMany({
       where: { familyId: token.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+
+    return {
+      userId: token.user.id,
+      username: token.user.email,
+    }
   });
 }
 
@@ -238,3 +245,4 @@ export async function getCurrentUser(userId: string) {
     select: { id: true, email: true },
   });
 }
+
