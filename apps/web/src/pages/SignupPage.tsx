@@ -1,25 +1,46 @@
-import { useState } from "react"
+import { useState } from "react";
 import {
   ArrowRight,
   GitBranch,
   GitPullRequest,
   ShieldCheck,
   Users,
-} from "lucide-react"
-import { Link } from "react-router-dom"
-import { SignupForm } from "../components/SignupForm"
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { SignupForm } from "../components/SignupForm";
+import { AuthApiError, register } from "../lib/auth-api";
+import type { SignupFormValues } from "../lib/validations/signup-schema";
 
 export function SignupPage() {
-  const [notice, setNotice] = useState("")
+  const [errorMessage, setErrorMessage] = useState("");
+  const [registered, setRegistered] = useState(false);
 
-  const handleSignup = async () => {
-    setNotice("Your details are valid. Account creation is coming soon.")
+  async function handleSignup(values: SignupFormValues) {
+    setErrorMessage("");
+
+    try {
+      await register({
+        email: values.email,
+        password: values.password,
+        organizationName: values.organizationName,
+      });
+      setRegistered(true);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof AuthApiError
+          ? error.message
+          : "Could not create your account. Please try again.",
+      );
+    }
   }
 
   return (
     <main className="min-h-screen bg-muted/35">
       <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-        <Link to="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <Link
+          to="/"
+          className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+        >
           <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <GitBranch className="size-5" />
           </span>
@@ -76,7 +97,9 @@ export function SignupPage() {
                   <GitBranch className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">feature/activity-feed</p>
+                  <p className="truncate text-sm font-medium">
+                    feature/activity-feed
+                  </p>
                   <p className="mt-0.5 text-xs text-primary-foreground/55">
                     New commits pushed
                   </p>
@@ -88,7 +111,9 @@ export function SignupPage() {
                   <GitPullRequest className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">Branch overlap spotted</p>
+                  <p className="truncate text-sm font-medium">
+                    Branch overlap spotted
+                  </p>
                   <p className="mt-0.5 text-xs text-primary-foreground/55">
                     2 teammates are touching shared files
                   </p>
@@ -116,15 +141,37 @@ export function SignupPage() {
               </p>
             </div>
 
-            <SignupForm onSubmit={handleSignup} />
+            {/* <SignupForm onSubmit={handleSignup} /> */}
 
-            {notice && (
-              <p
-                className="mt-4 rounded-xl border bg-background px-4 py-3 text-sm text-muted-foreground"
+            {registered ? (
+              <div
+                className="rounded-xl border bg-background px-4 py-4 text-sm"
                 role="status"
               >
-                {notice}
-              </p>
+                <p className="font-medium">Your account has been created.</p>
+                <p className="mt-1 text-muted-foreground">
+                  You can now{" "}
+                  <Link
+                    to="/login"
+                    className="font-medium text-foreground underline"
+                  >
+                    sign in
+                  </Link>
+                  .
+                </p>
+              </div>
+            ) : (
+              <>
+                {errorMessage && (
+                  <p
+                    className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                    role="alert"
+                  >
+                    {errorMessage}
+                  </p>
+                )}
+                <SignupForm onSubmit={handleSignup} />
+              </>
             )}
 
             <p className="mt-6 text-center text-sm text-muted-foreground">
@@ -145,5 +192,5 @@ export function SignupPage() {
         </div>
       </section>
     </main>
-  )
+  );
 }

@@ -12,6 +12,25 @@ type ApiErrorBody = {
   };
 };
 
+export type RegisterInput = {
+  email: string
+  password: string
+  organizationName: string
+}
+
+type RegistrationResponse = {
+  user: AuthUser
+  organization: {
+    id: string
+    name: string
+    slug: string
+  }
+  membership: {
+    id: string
+    role: "OWNER" | "ADMIN" | "MEMBER"
+  }
+}
+
 export class AuthApiError extends Error {
   readonly code: string;
 
@@ -48,6 +67,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export function register(input: RegisterInput) {
+  return request<RegistrationResponse>(
+    "/api/v1/auth/register",
+    { method: "POST", body: JSON.stringify(input) },
+  )
 }
 
 export function login(input: { email: string; password: string }) {
