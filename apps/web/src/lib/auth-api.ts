@@ -31,6 +31,15 @@ type RegistrationResponse = {
   }
 }
 
+export type UserOrganization = {
+  role: "OWNER" | "ADMIN" | "MEMBER"
+  organization: {
+    id: string
+    name: string
+    slug: string
+  }
+}
+
 export class AuthApiError extends Error {
   readonly code: string;
 
@@ -92,4 +101,18 @@ export function refreshSession() {
 
 export function logout() {
   return request<void>("/api/v1/auth/logout", { method: "POST" });
+}
+
+
+export async function getOrganizations(accessToken: string) {
+  const result = await request<{ organizations: UserOrganization[] }>(
+    "/api/v1/organizations",
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+
+  return result.organizations
 }
