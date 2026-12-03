@@ -47,7 +47,7 @@ Do not represent planned capabilities as already implemented.
 
 ## 2. Current implementation status
 
-This section records the known state at the time this file was created.
+This section records the verified implementation status as of 2026-12-03.
 Inspect the repository before relying on it, because implementation may
 have progressed.
 
@@ -58,8 +58,10 @@ have progressed.
 
   Monorepo                            pnpm workspace configured
 
-  Frontend                            React + TypeScript app created with
-                                      Vite under `apps/web`
+  Frontend                            React + TypeScript + Vite app under
+                                      `apps/web`; signup/login, session
+                                      restoration, protected workspace,
+                                      organization and project views
 
   Frontend dev server                 Started successfully
 
@@ -67,42 +69,45 @@ have progressed.
                                       `@tailwindcss/vite` configured;
                                       test styling verified in browser
 
-  UI components                       shadcn/ui selected, but
-                                      initialization is not yet confirmed
+  UI components                       Tailwind CSS v4 and locally owned
+                                      shadcn/ui components installed and
+                                      used
 
-  Backend                             Express + TypeScript API
-                                      foundation in `apps/api` with
-                                      CORS, Zod environment validation,
-                                      `/api/v1/health`, and
-                                      `POST /api/v1/auth/register`;
-                                      login and token flows are not
-                                      implemented
+  Backend                             Express + TypeScript API in
+                                      `apps/api` with CORS, Zod
+                                      environment validation, health,
+                                      auth, organization, and project
+                                      routes
 
   Shared package                      `packages/shared` directory
                                       created; package implementation not
                                       yet confirmed
 
-  Database                            PostgreSQL + Prisma 7 configured;
-                                      initial User, Organization,
-                                      Membership, and RefreshToken
-                                      schema, migration, generated
-                                      client, and client module present
+  Database                            PostgreSQL + Prisma 7; User,
+                                      Organization, Membership,
+                                      RefreshToken, Project, and
+                                      Repository models and migrations
+                                      present
 
-  API tests                           Vitest + Supertest configured;
-                                      health and registration validation
-                                      tests present; test setup requires
-                                      an isolated `TEST_DATABASE_URL`
+  API tests                           Vitest + Supertest tests cover
+                                      health, auth, organizations, and
+                                      projects; setup requires an
+                                      isolated `TEST_DATABASE_URL`
 
-  Authentication                      JWT access tokens with rotating
-                                      refresh tokens selected;
-                                      registration implemented, login
-                                      and token flows not implemented
+  Authentication                      Registration, login, JWT access
+                                      tokens, rotating refresh tokens,
+                                      logout, current-user endpoint, and
+                                      frontend session restoration
+                                      implemented
 
   Real-time                           Socket.IO is planned, not confirmed
                                       as installed/configured
 
-  Git integration                     GitLab first; integration not yet
-                                      confirmed as implemented
+  Git integration                     Repository schema includes
+                                      GitLab/GitHub provider values;
+                                      OAuth, provider API access,
+                                      repository sync, and webhooks are
+                                      not implemented
   -----------------------------------------------------------------------
 
 ### Known initial repository layout
@@ -139,9 +144,9 @@ React + TypeScript (apps/web)
   v                               v
 Express + TypeScript API (apps/api) ---- Socket.IO
   |
-  +---- PostgreSQL (planned persistence)
+  +---- PostgreSQL (used for auth, organizations, projects, repositories)
   |
-  +---- GitLab webhooks/API (first provider)
+  +---- GitLab webhooks/API (planned; not connected)
   |
   +---- Event processing
              |
@@ -158,11 +163,11 @@ Selected stack:
 -   TypeScript
 -   Vite
 -   Tailwind CSS v4
--   shadcn/ui (selected; verify initialization status)
--   React Router (planned)
--   TanStack Query (planned for server state)
--   Zustand (planned only if shared client state is needed)
--   React Hook Form + Zod (planned for forms and validation)
+-   shadcn/ui components
+-   React Router
+-   TanStack Query
+-   Zustand
+-   React Hook Form + Zod for signup validation
 -   TanStack Table (planned for data-heavy tables)
 -   Recharts (planned for charts)
 -   Lucide React (planned for icons)
@@ -187,8 +192,10 @@ dependencies. Do not install every planned library at once.
 
 ### Integrations
 
--   GitLab is the first planned Git provider.
--   GitHub support may follow.
+-   GitLab remains the first planned Git provider; GitHub may follow.
+-   Neither provider is currently connected. OAuth and repository sync
+    are deferred; the Repository model alone does not mean repositories
+    are connected or synchronized.
 -   Use provider webhooks for repository events where appropriate.
 -   Verify webhook signatures and validate payloads before processing.
 -   Make webhook handling idempotent; providers may retry delivery.
@@ -450,6 +457,6 @@ changes.
 
 ------------------------------------------------------------------------
 
-**Last updated:** 2026-11-26\
-**Document status:** Initial project guidance; update as implementation
-evolves.
+**Last updated:** 2026-12-03\
+**Document status:** Current project guidance; verify implementation
+status as the project evolves.
