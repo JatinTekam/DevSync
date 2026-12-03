@@ -1,17 +1,33 @@
-import { Route, Routes } from "react-router-dom"
-import { HomePage } from "./pages/HomePage"
-import { SignupPage } from "./pages/SignupPage"
-import { LoginPage } from "./pages/LoginPage"
+import { Navigate, Route, Routes } from "react-router-dom";
+import { HomePage } from "./pages/HomePage";
+import { SignupPage } from "./pages/SignupPage";
+import { LoginPage } from "./pages/LoginPage";
+import { useAuthStore } from "./stores/auth-store";
+import type { ReactNode } from "react";
+import { WorkspacePage } from "./pages/WorkspacePage";
 
+function RequireAuth({ children }: { children: ReactNode }) {
+  const user = useAuthStore((state) => state.user);
+
+  return user ? children : <Navigate to="/login" replace />;
+}
 
 function App() {
   return (
-   <Routes>
-    <Route path="/" element={<HomePage/>}/>
-    <Route path="/signup" element={<SignupPage/>}/>
-    <Route path="/login" element={<LoginPage/>}/>
-   </Routes>
-  )
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/workspace"
+        element={
+          <RequireAuth>
+            <WorkspacePage />
+          </RequireAuth>
+        }
+      />
+    </Routes>
+  );
 }
 
-export default App
+export default App;

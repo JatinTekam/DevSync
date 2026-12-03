@@ -47,6 +47,12 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     return;
   }
 
+  const email = z.string().email().safeParse(payload.email);
   res.locals.userId = payload.sub;
+
+  if (email.success) {
+    res.locals.username = email.data;
+  }
+
   next();
 };

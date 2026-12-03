@@ -27,7 +27,7 @@ export function LoginPage() {
 
     try {
       await useAuthStore.getState().signIn(email.trim(), password)
-      navigate("/")
+      navigate("/workspace")
     } catch (error) {
       setErrorMessage(
         error instanceof AuthApiError
