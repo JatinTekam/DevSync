@@ -13,32 +13,48 @@ type ApiErrorBody = {
 };
 
 export type RegisterInput = {
-  email: string
-  password: string
-  organizationName: string
-}
+  email: string;
+  password: string;
+  organizationName: string;
+};
 
 type RegistrationResponse = {
-  user: AuthUser
+  user: AuthUser;
   organization: {
-    id: string
-    name: string
-    slug: string
-  }
+    id: string;
+    name: string;
+    slug: string;
+  };
   membership: {
-    id: string
-    role: "OWNER" | "ADMIN" | "MEMBER"
-  }
-}
+    id: string;
+    role: "OWNER" | "ADMIN" | "MEMBER";
+  };
+};
 
 export type UserOrganization = {
-  role: "OWNER" | "ADMIN" | "MEMBER"
+  role: "OWNER" | "ADMIN" | "MEMBER";
   organization: {
-    id: string
-    name: string
-    slug: string
-  }
-}
+    id: string;
+    name: string;
+    slug: string;
+  };
+};
+
+export type Project = {
+  id: string;
+  organizationId: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateProjectInput = {
+  name: string;
+  slug?: string;
+  description?: string | null;
+};
 
 export class AuthApiError extends Error {
   readonly code: string;
@@ -79,10 +95,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export function register(input: RegisterInput) {
-  return request<RegistrationResponse>(
-    "/api/v1/auth/register",
-    { method: "POST", body: JSON.stringify(input) },
-  )
+  return request<RegistrationResponse>("/api/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function login(input: { email: string; password: string }) {
@@ -103,7 +119,6 @@ export function logout() {
   return request<void>("/api/v1/auth/logout", { method: "POST" });
 }
 
-
 export async function getOrganizations(accessToken: string) {
   const result = await request<{ organizations: UserOrganization[] }>(
     "/api/v1/organizations",
@@ -112,7 +127,56 @@ export async function getOrganizations(accessToken: string) {
         Authorization: `Bearer ${accessToken}`,
       },
     },
+  );
+
+  return result.organizations;
+}
+
+export async function getProjects(accessToken: string, organizationId: string) {
+  const result = await request<{ projects: Project[] }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+
+  return result.projects;
+}
+
+export async function createProject(
+  accessToken: string,
+  organizationId: string,
+  input: CreateProjectInput,
+) {
+  const result = await request<{ project: Project }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(input),
+    },
+  );
+
+  return result.project;
+}
+
+export async function getProject(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  const result = await request<{ project: Project }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
   )
 
-  return result.organizations
+  return result.project
 }

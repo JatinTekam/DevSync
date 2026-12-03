@@ -1,41 +1,37 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight,
   Building2,
   GitBranch,
   Layers3,
   RefreshCw,
-  Users,
-} from "lucide-react"
-import { getOrganizations } from "../lib/auth-api"
-import { useAuthStore } from "../stores/auth-store"
-import { Badge } from "../components/ui/badge"
-import { Button } from "../components/ui/button"
+} from "lucide-react";
+import { getOrganizations } from "../lib/auth-api";
+import { useAuthStore } from "../stores/auth-store";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../components/ui/card"
+} from "../components/ui/card";
+import { OrganizationProjects } from "../components/workspace/OrganizationProjects";
 
 export function WorkspacePage() {
-  const user = useAuthStore((state) => state.user)
-  const accessToken = useAuthStore((state) => state.accessToken)
+  const user = useAuthStore((state) => state.user);
+  const accessToken = useAuthStore((state) => state.accessToken);
 
   const organizationsQuery = useQuery({
     queryKey: ["organizations"],
     queryFn: () => {
       if (!accessToken) {
-        throw new Error("Your session is unavailable. Please sign in again.")
+        throw new Error("Your session is unavailable. Please sign in again.");
       }
 
-      return getOrganizations(accessToken)
+      return getOrganizations(accessToken);
     },
     enabled: Boolean(accessToken),
-  })
+  });
 
-  const emailInitial = user?.email.charAt(0).toUpperCase() ?? "U"
+  const emailInitial = user?.email.charAt(0).toUpperCase() ?? "U";
 
   return (
     <main className="min-h-screen bg-muted/30">
@@ -142,7 +138,9 @@ export function WorkspacePage() {
             <Card>
               <CardContent className="flex flex-col items-start gap-4 py-6 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-medium">We couldn’t load your organizations.</p>
+                  <p className="font-medium">
+                    We couldn’t load your organizations.
+                  </p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Check your connection, then try again.
                   </p>
@@ -165,9 +163,7 @@ export function WorkspacePage() {
                   <span className="flex size-12 items-center justify-center rounded-2xl bg-muted">
                     <Building2 className="size-6 text-muted-foreground" />
                   </span>
-                  <h3 className="mt-4 font-semibold">
-                    No organizations yet
-                  </h3>
+                  <h3 className="mt-4 font-semibold">No organizations yet</h3>
                   <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
                     Organizations you belong to will appear here.
                   </p>
@@ -177,32 +173,17 @@ export function WorkspacePage() {
               <ul className="grid gap-4 md:grid-cols-2">
                 {organizationsQuery.data.map(({ organization, role }) => (
                   <li key={organization.id}>
-                    <Card className="h-full transition-colors hover:bg-muted/20">
-                      <CardHeader>
-                        <div className="flex items-start justify-between gap-4">
-                          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                            <Building2 className="size-5" />
-                          </span>
-                          <Badge variant="outline">{role.toLowerCase()}</Badge>
-                        </div>
-                        <CardTitle className="mt-3 text-lg">
-                          {organization.name}
-                        </CardTitle>
-                        <CardDescription>
-                          {organization.slug}
-                        </CardDescription>
-                      </CardHeader>
-
-                      <CardContent className="mt-auto">
-                        <div className="flex items-center justify-between border-t pt-4 text-sm text-muted-foreground">
-                          <span className="inline-flex items-center gap-2">
-                            <Users className="size-4" />
-                            Organization
-                          </span>
-                          <ArrowRight className="size-4" aria-hidden="true" />
-                        </div>
-                      </CardContent>
-                    </Card>
+                    {accessToken ? (
+                      <OrganizationProjects
+                        organization={organization}
+                        role={role}
+                        accessToken={accessToken}
+                      />
+                    ) : (
+                      <p role="alert" className="text-sm text-destructive">
+                        Your session is unavailable. Please sign in again.
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -210,5 +191,5 @@ export function WorkspacePage() {
         </section>
       </div>
     </main>
-  )
+  );
 }

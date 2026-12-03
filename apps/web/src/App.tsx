@@ -5,6 +5,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { useAuthStore } from "./stores/auth-store";
 import type { ReactNode } from "react";
 import { WorkspacePage } from "./pages/WorkspacePage";
+import { ProjectDetailPage } from "./pages/ProjectDetailPage";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const user = useAuthStore((state) => state.user);
@@ -23,6 +24,14 @@ function App() {
         element={
           <RequireAuth>
             <WorkspacePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/workspace/organizations/:organizationId/projects/:projectId"
+        element={
+          <RequireAuth>
+            <ProjectDetailPage />
           </RequireAuth>
         }
       />
