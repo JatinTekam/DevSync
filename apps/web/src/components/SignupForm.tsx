@@ -17,7 +17,7 @@ export function SignupForm({ onSubmit }: SignupFormProps) {
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
     defaultValues: {
-      name: "",
+      organizationName: "",
       email: "",
       password: "",
     },
@@ -26,21 +26,21 @@ export function SignupForm({ onSubmit }: SignupFormProps) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
       <div className="space-y-2">
-        <label htmlFor="name" className="text-sm font-medium">
-          Full name
+        <label htmlFor="organizationName" className="text-sm font-medium">
+          Organization name
         </label>
         <input
-          id="name"
-          autoComplete="name"
-          aria-invalid={Boolean(errors.name)}
-          aria-describedby={errors.name ? "name-error" : undefined}
+          id="organizationName"
+          autoComplete="organization"
+          aria-invalid={Boolean(errors.organizationName)}
+          aria-describedby={errors.organizationName ? "organizationName-error" : undefined}
           className="h-11 w-full rounded-lg border bg-background px-3.5 text-sm shadow-sm outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 aria-invalid:border-destructive"
-          placeholder="Ada Lovelace"
-          {...register("name")}
+          placeholder="Acme Engineering"
+          {...register("organizationName")}
         />
-        {errors.name?.message && (
-          <p id="name-error" className="text-sm text-destructive" role="alert">
-            {errors.name.message}
+        {errors.organizationName?.message && (
+          <p id="organizationName-error" className="text-sm text-destructive" role="alert">
+            {errors.organizationName.message}
           </p>
         )}
       </div>
@@ -78,7 +78,7 @@ export function SignupForm({ onSubmit }: SignupFormProps) {
             aria-invalid={Boolean(errors.password)}
             aria-describedby={errors.password ? "password-error" : undefined}
             className="h-11 w-full rounded-lg border bg-background px-3.5 pr-11 text-sm shadow-sm outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 aria-invalid:border-destructive"
-            placeholder="At least 8 characters"
+            placeholder="At least 12 characters"
             {...register("password")}
           />
           <button

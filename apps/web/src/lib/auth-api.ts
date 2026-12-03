@@ -12,6 +12,34 @@ type ApiErrorBody = {
   };
 };
 
+export type RegisterInput = {
+  email: string
+  password: string
+  organizationName: string
+}
+
+type RegistrationResponse = {
+  user: AuthUser
+  organization: {
+    id: string
+    name: string
+    slug: string
+  }
+  membership: {
+    id: string
+    role: "OWNER" | "ADMIN" | "MEMBER"
+  }
+}
+
+export type UserOrganization = {
+  role: "OWNER" | "ADMIN" | "MEMBER"
+  organization: {
+    id: string
+    name: string
+    slug: string
+  }
+}
+
 export class AuthApiError extends Error {
   readonly code: string;
 
@@ -50,6 +78,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
+export function register(input: RegisterInput) {
+  return request<RegistrationResponse>(
+    "/api/v1/auth/register",
+    { method: "POST", body: JSON.stringify(input) },
+  )
+}
+
 export function login(input: { email: string; password: string }) {
   return request<{ user: AuthUser; accessToken: string }>(
     "/api/v1/auth/login",
@@ -66,4 +101,18 @@ export function refreshSession() {
 
 export function logout() {
   return request<void>("/api/v1/auth/logout", { method: "POST" });
+}
+
+
+export async function getOrganizations(accessToken: string) {
+  const result = await request<{ organizations: UserOrganization[] }>(
+    "/api/v1/organizations",
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+
+  return result.organizations
 }
