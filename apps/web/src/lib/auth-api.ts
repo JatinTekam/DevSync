@@ -184,6 +184,23 @@ export async function addOrganizationMember(
   return result.member
 }
 
+export async function removeOrganizationMember(
+  accessToken: string,
+  organizationId: string,
+  userId: string,
+) {
+  return request<void>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+}
+
+
 export async function getProjects(accessToken: string, organizationId: string) {
   const result = await request<{ projects: Project[] }>(
     `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects`,

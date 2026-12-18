@@ -30,6 +30,7 @@ async function createRegisteredUser() {
 
   return {
     email,
+    userId: registration.body.user.id as string,
     accessToken: login.body.accessToken as string,
     organizationId: registration.body.organization.id as string,
   }
@@ -140,4 +141,80 @@ describe("organization members API", () => {
     },
     30_000,
   )
+
+  it(
+  "lets an owner remove a non-owner member",
+  async () => {
+    const owner = await createRegisteredUser()
+    const teammate = await createRegisteredUser()
+    const path = membersPath(owner.organizationId)
+    const authorization = `Bearer ${owner.accessToken}`
+
+    const addResponse = await request(createApp())
+      .post(path)
+      .set("Authorization", authorization)
+      .send({ email: teammate.email })
+
+    expect(addResponse.status).toBe(201)
+
+    const deleteResponse = await request(createApp())
+      .delete(`${path}/${teammate.userId}`)
+      .set("Authorization", authorization)
+
+    expect(deleteResponse.status).toBe(204)
+
+    const listResponse = await request(createApp())
+      .get(path)
+      .set("Authorization", authorization)
+
+    expect(listResponse.status).toBe(200)
+    expect(listResponse.body.members).toHaveLength(1)
+    expect(listResponse.body.members[0].user.email).toBe(owner.email)
+  },
+  30_000,
+)
+
+it(
+  "prevents removing an organization owner",
+  async () => {
+    const owner = await createRegisteredUser()
+
+    const response = await request(createApp())
+      .delete(`${membersPath(owner.organizationId)}/${owner.userId}`)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+
+    expect(response.status).toBe(403)
+    expect(response.body.error.code).toBe(
+      "ORGANIZATION_OWNER_CANNOT_BE_REMOVED",
+    )
+  },
+  30_000,
+)
+
+it(
+  "does not allow a regular member to remove members",
+  async () => {
+    const owner = await createRegisteredUser()
+    const teammate = await createRegisteredUser()
+    const path = membersPath(owner.organizationId)
+
+    const addResponse = await request(createApp())
+      .post(path)
+      .set("Authorization", `Bearer ${owner.accessToken}`)
+      .send({ email: teammate.email })
+
+    expect(addResponse.status).toBe(201)
+
+    const response = await request(createApp())
+      .delete(`${path}/${teammate.userId}`)
+      .set("Authorization", `Bearer ${teammate.accessToken}`)
+
+    expect(response.status).toBe(403)
+    expect(response.body.error.code).toBe(
+      "ORGANIZATION_PERMISSION_REQUIRED",
+    )
+  },
+  30_000,
+)
+  
 })

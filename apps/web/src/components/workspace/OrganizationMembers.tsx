@@ -1,64 +1,70 @@
-import { useState, type FormEvent } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { RefreshCw, UserPlus, Users } from "lucide-react"
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, UserMinus, UserPlus, Users } from "lucide-react";
 import {
   addOrganizationMember,
   getOrganizationMembers,
+  removeOrganizationMember,
   type UserOrganization,
-} from "../../lib/auth-api"
-import { Badge } from "../ui/badge"
-import { Button } from "../ui/button"
+} from "../../lib/auth-api";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "../ui/card"
-import { Input } from "../ui/input"
+} from "../ui/card";
+import { Input } from "../ui/input";
 
 type OrganizationMembersProps = {
-  organization: UserOrganization["organization"]
-  role: UserOrganization["role"]
-  accessToken: string
-}
+  organization: UserOrganization["organization"];
+  role: UserOrganization["role"];
+  accessToken: string;
+};
 
 export function OrganizationMembers({
   organization,
   role,
   accessToken,
 }: OrganizationMembersProps) {
-  const [email, setEmail] = useState("")
-  const queryClient = useQueryClient()
-  const canManageMembers = role === "OWNER" || role === "ADMIN"
+  const [email, setEmail] = useState("");
+  const queryClient = useQueryClient();
+  const canManageMembers = role === "OWNER" || role === "ADMIN";
 
   const membersQuery = useQuery({
     queryKey: ["organization-members", organization.id],
-    queryFn: () =>
-      getOrganizationMembers(accessToken, organization.id),
-  })
+    queryFn: () => getOrganizationMembers(accessToken, organization.id),
+  });
 
   const addMutation = useMutation({
     mutationFn: (memberEmail: string) =>
-      addOrganizationMember(
-        accessToken,
-        organization.id,
-        memberEmail,
-      ),
+      addOrganizationMember(accessToken, organization.id, memberEmail),
     onSuccess: async () => {
-      setEmail("")
+      setEmail("");
       await queryClient.invalidateQueries({
         queryKey: ["organization-members", organization.id],
-      })
+      });
     },
-  })
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (userId: string) =>
+      removeOrganizationMember(accessToken, organization.id, userId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["organization-members", organization.id],
+      });
+    },
+  });
 
   function handleAdd(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const trimmedEmail = email.trim()
+    event.preventDefault();
+    const trimmedEmail = email.trim();
 
     if (trimmedEmail) {
-      addMutation.mutate(trimmedEmail)
+      addMutation.mutate(trimmedEmail);
     }
   }
 
@@ -102,9 +108,7 @@ export function OrganizationMembers({
         )}
 
         {membersQuery.isSuccess && membersQuery.data.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No members found.
-          </p>
+          <p className="text-sm text-muted-foreground">No members found.</p>
         )}
 
         {membersQuery.isSuccess && membersQuery.data.length > 0 && (
@@ -125,7 +129,32 @@ export function OrganizationMembers({
                     {member.user.email}
                   </span>
                 </div>
-                <Badge variant="outline">{member.role.toLowerCase()}</Badge>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Badge variant="outline">{member.role.toLowerCase()}</Badge>
+                  {canManageMembers && member.role !== "OWNER" && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={removeMutation.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Remove ${member.user.email} from this organization?`,
+                          )
+                        ) {
+                          removeMutation.mutate(member.user.id);
+                        }
+                      }}
+                    >
+                      <UserMinus />
+                      {removeMutation.isPending &&
+                      removeMutation.variables === member.user.id
+                        ? "Removing..."
+                        : "Remove"}
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -164,7 +193,13 @@ export function OrganizationMembers({
             {addMutation.error.message || "Could not add this member."}
           </p>
         )}
+
+        {removeMutation.isError && (
+          <p className="text-sm text-destructive" role="alert">
+            {removeMutation.error.message || "Could not remove this member."}
+          </p>
+        )}
       </CardContent>
     </Card>
-  )
+  );
 }
