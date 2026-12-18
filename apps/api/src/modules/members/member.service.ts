@@ -15,6 +15,22 @@ export class OrganizationMemberAlreadyExistsError extends AppError {
   }
 }
 
+export class OrganizationMemberNotFoundError extends AppError {
+  constructor() {
+    super(404, "ORGANIZATION_MEMBER_NOT_FOUND", "Organization member not found")
+  }
+}
+
+export class OrganizationOwnerCannotBeRemovedError extends AppError {
+  constructor() {
+    super(
+      403,
+      "ORGANIZATION_OWNER_CANNOT_BE_REMOVED",
+      "An organization owner cannot be removed",
+    )
+  }
+}
+
 export async function listOrganizationMembers(organizationId: string) {
   return prisma.membership.findMany({
     where: { organizationId },
@@ -68,5 +84,37 @@ export async function addOrganizationMember(
     }
 
     throw error
+  }
+}
+
+export async function removeOrganizationMember(
+  organizationId: string,
+  userId: string,
+) {
+  const membership = await prisma.membership.findUnique({
+    where: {
+      organizationId_userId: { organizationId, userId },
+    },
+    select: { role: true },
+  })
+
+  if (!membership) {
+    throw new OrganizationMemberNotFoundError()
+  }
+
+  if (membership.role === "OWNER") {
+    throw new OrganizationOwnerCannotBeRemovedError()
+  }
+
+  const result = await prisma.membership.deleteMany({
+    where: {
+      organizationId,
+      userId,
+      role: { not: "OWNER" },
+    },
+  })
+
+  if (result.count !== 1) {
+    throw new OrganizationMemberNotFoundError()
   }
 }

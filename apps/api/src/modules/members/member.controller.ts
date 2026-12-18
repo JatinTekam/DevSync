@@ -4,7 +4,10 @@ import type { AddMemberInput } from "./member.schema.js"
 import {
   addOrganizationMember,
   listOrganizationMembers,
+  removeOrganizationMember,
 } from "./member.service.js"
+import { z } from "zod"
+
 
 function getOrganizationId(value: unknown): string {
   if (typeof value !== "string") {
@@ -34,4 +37,12 @@ export const addMemberController: RequestHandler<
   const member = await addOrganizationMember(organizationId, req.body)
 
   res.status(201).json({ member })
+}
+
+export const removeMemberController: RequestHandler = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId)
+  const userId = z.uuid().parse(req.params.userId)
+
+  await removeOrganizationMember(organizationId, userId)
+  res.status(204).end()
 }

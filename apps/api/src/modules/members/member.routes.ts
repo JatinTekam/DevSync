@@ -9,6 +9,7 @@ import { addMemberSchema } from "./member.schema.js"
 import {
   addMemberController,
   listMembersController,
+  removeMemberController,
 } from "./member.controller.js"
 
 export const memberRouter = Router({ mergeParams: true })
@@ -22,4 +23,10 @@ memberRouter.post(
   requireOrganizationManager,
   validateBody(addMemberSchema),
   addMemberController,
+)
+
+memberRouter.delete(
+    "/:userId",
+    requireOrganizationManager,
+    removeMemberController,
 )
