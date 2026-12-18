@@ -62,6 +62,17 @@ export type UpdateProjectInput = {
   description?: string | null
 }
 
+export type OrganizationMember = {
+  id: string
+  role: "OWNER" | "ADMIN" | "MEMBER"
+  createdAt: string
+  user: {
+    id: string
+    email: string
+  }
+}
+
+
 export class AuthApiError extends Error {
   readonly code: string;
 
@@ -136,6 +147,41 @@ export async function getOrganizations(accessToken: string) {
   );
 
   return result.organizations;
+}
+
+export async function getOrganizationMembers(
+  accessToken: string,
+  organizationId: string,
+) {
+  const result = await request<{ members: OrganizationMember[] }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/members`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+
+  return result.members
+}
+
+export async function addOrganizationMember(
+  accessToken: string,
+  organizationId: string,
+  email: string,
+) {
+  const result = await request<{ member: OrganizationMember }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/members`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ email }),
+    },
+  )
+
+  return result.member
 }
 
 export async function getProjects(accessToken: string, organizationId: string) {
