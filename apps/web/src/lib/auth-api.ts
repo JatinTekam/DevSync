@@ -56,6 +56,12 @@ export type CreateProjectInput = {
   description?: string | null;
 };
 
+export type UpdateProjectInput = {
+  name?: string
+  slug?: string
+  description?: string | null
+}
+
 export class AuthApiError extends Error {
   readonly code: string;
 
@@ -179,4 +185,40 @@ export async function getProject(
   )
 
   return result.project
+}
+
+export async function updateProject(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+  input: UpdateProjectInput,
+) {
+  const result = await request<{ project: Project }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(input),
+    },
+  )
+
+  return result.project
+}
+
+export async function deleteProject(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  return request<void>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
 }
