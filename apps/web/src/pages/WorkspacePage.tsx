@@ -1,19 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Building2,
-  GitBranch,
-  Layers3,
-  RefreshCw,
-} from "lucide-react";
+import { Building2, GitBranch, Layers3, RefreshCw } from "lucide-react";
 import { getOrganizations } from "../lib/auth-api";
 import { useAuthStore } from "../stores/auth-store";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
 import { OrganizationProjects } from "../components/workspace/OrganizationProjects";
+import { OrganizationMembers } from "../components/workspace/OrganizationMembers";
 
 export function WorkspacePage() {
   const user = useAuthStore((state) => state.user);
@@ -172,13 +165,20 @@ export function WorkspacePage() {
             ) : (
               <ul className="grid gap-4 md:grid-cols-2">
                 {organizationsQuery.data.map(({ organization, role }) => (
-                  <li key={organization.id}>
+                  <li key={organization.id} className="space-y-4">
                     {accessToken ? (
-                      <OrganizationProjects
-                        organization={organization}
-                        role={role}
-                        accessToken={accessToken}
-                      />
+                      <>
+                        <OrganizationProjects
+                          organization={organization}
+                          role={role}
+                          accessToken={accessToken}
+                        />
+                        <OrganizationMembers
+                          organization={organization}
+                          role={role}
+                          accessToken={accessToken}
+                        />
+                      </>
                     ) : (
                       <p role="alert" className="text-sm text-destructive">
                         Your session is unavailable. Please sign in again.
