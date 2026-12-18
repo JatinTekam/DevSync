@@ -7,7 +7,6 @@ datasource db {
   provider = "postgresql"
 }
 
-
 enum OrganizationRole {
   OWNER
   ADMIN
@@ -15,12 +14,12 @@ enum OrganizationRole {
 }
 
 model User {
-  id           String       @id @default(uuid()) @db.Uuid
-  email        String       @unique @db.VarChar(320)
-  passwordHash String
-  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt    DateTime     @updatedAt @db.Timestamptz(6)
-  memberships  Membership[]
+  id            String         @id @default(uuid()) @db.Uuid
+  email         String         @unique @db.VarChar(320)
+  passwordHash  String
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(6)
+  memberships   Membership[]
   refreshTokens RefreshToken[]
 }
 
@@ -31,6 +30,7 @@ model Organization {
   createdAt   DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
   memberships Membership[]
+  projects    Project[]
 }
 
 model Membership {
@@ -60,4 +60,42 @@ model RefreshToken {
 
   @@index([userId, expiresAt])
   @@index([familyId, revokedAt])
+}
+
+model Project {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String   @db.VarChar(120)
+  slug           String   @db.VarChar(63)
+  description    String?  @db.VarChar(500)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  repositories Repository[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, createdAt])
+}
+
+enum GitProvider {
+  GITLAB
+  GITHUB
+}
+
+model Repository {
+  id                   String      @id @default(uuid()) @db.Uuid
+  projectId            String      @db.Uuid
+  provider             GitProvider
+  providerRepositoryId String      @db.VarChar(255)
+  name                 String      @db.VarChar(120)
+  remoteUrl            String      @db.VarChar(500)
+  defaultBranch        String?     @db.VarChar(255)
+  createdAt            DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime    @updatedAt @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, provider, providerRepositoryId])
+  @@index([projectId, createdAt])
 }

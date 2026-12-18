@@ -1,0 +1,77 @@
+import type { RequestHandler } from "express";
+import { z } from "zod";
+import { AppError } from "../../shared/errors/app-error.js";
+import type {
+  CreateProjectInput,
+  UpdateProjectInput,
+} from "./project.schema.js";
+import {
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  updateProject,
+} from "./project.service.js";
+
+function getOrganizationId(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new AppError(
+      500,
+      "INTERNAL_SERVER_ERROR",
+      "An unexpected error occurred",
+    );
+  }
+
+  return value;
+}
+
+function getProjectId(value: unknown): string {
+  return z.uuid().parse(value);
+}
+
+export const listProjectsController: RequestHandler = async (_req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projects = await listProjects(organizationId);
+
+  res.status(200).json({ projects });
+};
+
+export const getProjectController: RequestHandler = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projectId = getProjectId(req.params.projectId);
+  const project = await getProject(organizationId, projectId);
+
+  res.status(200).json({ project });
+};
+
+export const createProjectController: RequestHandler<
+  Record<string, string>,
+  unknown,
+  CreateProjectInput
+> = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const project = await createProject(organizationId, req.body);
+
+  res.status(201).json({ project });
+};
+
+export const updateProjectController: RequestHandler<
+  Record<string, string>,
+  unknown,
+  UpdateProjectInput
+> = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projectId = getProjectId(req.params.projectId);
+  const project = await updateProject(organizationId, projectId, req.body);
+
+  res.status(200).json({ project });
+};
+
+export const deleteProjectController: RequestHandler = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projectId = getProjectId(req.params.projectId);
+
+  await deleteProject(organizationId, projectId);
+
+  res.status(204).end();
+};

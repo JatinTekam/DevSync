@@ -1,0 +1,224 @@
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+
+export type AuthUser = {
+  id: string;
+  email: string;
+};
+
+type ApiErrorBody = {
+  error?: {
+    code?: string;
+    message?: string;
+  };
+};
+
+export type RegisterInput = {
+  email: string;
+  password: string;
+  organizationName: string;
+};
+
+type RegistrationResponse = {
+  user: AuthUser;
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+  membership: {
+    id: string;
+    role: "OWNER" | "ADMIN" | "MEMBER";
+  };
+};
+
+export type UserOrganization = {
+  role: "OWNER" | "ADMIN" | "MEMBER";
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+};
+
+export type Project = {
+  id: string;
+  organizationId: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateProjectInput = {
+  name: string;
+  slug?: string;
+  description?: string | null;
+};
+
+export type UpdateProjectInput = {
+  name?: string
+  slug?: string
+  description?: string | null
+}
+
+export class AuthApiError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = "AuthApiError";
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+  });
+
+  if (!response.ok) {
+    let body: ApiErrorBody = {};
+    try {
+      body = (await response.json()) as ApiErrorBody;
+    } catch {
+      // Use the fallback message if the response isn't JSON.
+    }
+
+    throw new AuthApiError(
+      body.error?.code ?? "REQUEST_FAILED",
+      body.error?.message ?? "The request could not be completed.",
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export function register(input: RegisterInput) {
+  return request<RegistrationResponse>("/api/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function login(input: { email: string; password: string }) {
+  return request<{ user: AuthUser; accessToken: string }>(
+    "/api/v1/auth/login",
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
+export function refreshSession() {
+  return request<{ user: AuthUser; accessToken: string }>(
+    "/api/v1/auth/refresh",
+    { method: "POST" },
+  );
+}
+
+export function logout() {
+  return request<void>("/api/v1/auth/logout", { method: "POST" });
+}
+
+export async function getOrganizations(accessToken: string) {
+  const result = await request<{ organizations: UserOrganization[] }>(
+    "/api/v1/organizations",
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+
+  return result.organizations;
+}
+
+export async function getProjects(accessToken: string, organizationId: string) {
+  const result = await request<{ projects: Project[] }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+
+  return result.projects;
+}
+
+export async function createProject(
+  accessToken: string,
+  organizationId: string,
+  input: CreateProjectInput,
+) {
+  const result = await request<{ project: Project }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(input),
+    },
+  );
+
+  return result.project;
+}
+
+export async function getProject(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  const result = await request<{ project: Project }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+
+  return result.project
+}
+
+export async function updateProject(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+  input: UpdateProjectInput,
+) {
+  const result = await request<{ project: Project }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(input),
+    },
+  )
+
+  return result.project
+}
+
+export async function deleteProject(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  return request<void>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+}
