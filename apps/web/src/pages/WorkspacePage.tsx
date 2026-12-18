@@ -1,23 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Building2,
-  GitBranch,
-  Layers3,
-  RefreshCw,
-} from "lucide-react";
+import { Building2, GitBranch, Layers3, RefreshCw } from "lucide-react";
 import { getOrganizations } from "../lib/auth-api";
 import { useAuthStore } from "../stores/auth-store";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
 import { OrganizationProjects } from "../components/workspace/OrganizationProjects";
+import { OrganizationMembers } from "../components/workspace/OrganizationMembers";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
 
 export function WorkspacePage() {
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
+  const signOut = useAuthStore((state) => state.signOut);
+  const navigate = useNavigate();
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   const organizationsQuery = useQuery({
     queryKey: ["organizations"],
@@ -32,6 +32,21 @@ export function WorkspacePage() {
   });
 
   const emailInitial = user?.email.charAt(0).toUpperCase() ?? "U";
+
+  async function handleSignOut() {
+    setIsSigningOut(true);
+    setSignOutError("");
+
+    try {
+      await signOut();
+      navigate("/login", { replace: true });
+    } catch {
+      setSignOutError(
+        "Could not sign out. Check your connection and try again.",
+      );
+      setIsSigningOut(false);
+    }
+  }
 
   return (
     <main className="min-h-screen bg-muted/30">
@@ -58,9 +73,23 @@ export function WorkspacePage() {
             <span className="hidden max-w-56 truncate text-sm text-muted-foreground sm:inline">
               {user?.email}
             </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSignOut}
+              disabled={isSigningOut}
+            >
+              <LogOut />
+              {isSigningOut ? "Signing out..." : "Sign out"}
+            </Button>
           </div>
         </div>
       </header>
+      {signOutError && (
+        <p className="text-sm text-destructive" role="alert">
+          {signOutError}
+        </p>
+      )}
 
       <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
         <section className="relative overflow-hidden rounded-3xl bg-primary px-6 py-8 text-primary-foreground sm:px-10 sm:py-10">
@@ -172,13 +201,20 @@ export function WorkspacePage() {
             ) : (
               <ul className="grid gap-4 md:grid-cols-2">
                 {organizationsQuery.data.map(({ organization, role }) => (
-                  <li key={organization.id}>
+                  <li key={organization.id} className="space-y-4">
                     {accessToken ? (
-                      <OrganizationProjects
-                        organization={organization}
-                        role={role}
-                        accessToken={accessToken}
-                      />
+                      <>
+                        <OrganizationProjects
+                          organization={organization}
+                          role={role}
+                          accessToken={accessToken}
+                        />
+                        <OrganizationMembers
+                          organization={organization}
+                          role={role}
+                          accessToken={accessToken}
+                        />
+                      </>
                     ) : (
                       <p role="alert" className="text-sm text-destructive">
                         Your session is unavailable. Please sign in again.
