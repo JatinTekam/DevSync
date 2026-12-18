@@ -7,12 +7,12 @@ collaborating on shared Git repositories. It aims to give teams a clear
 view of repository activity, improve coordination, and surface
 overlapping changes before they become merge problems.
 
-> **Project status:** Early development. The repository has a Vite +
-> React + TypeScript frontend and an initial Express + TypeScript API.
-> PostgreSQL/Prisma schema and migration tooling, environment validation,
-> a health endpoint, and the API registration endpoint are implemented.
-> Login and token flows, repository integrations, and dashboard data
-> flows are not implemented yet.
+> **Project status:** Early development. The React + TypeScript frontend
+> supports signup, login, session restoration, a protected workspace, and
+> project views. The Express + TypeScript API provides authentication,
+> organization listing, and organization-scoped project CRUD. PostgreSQL
+> models projects and repositories, but Git provider connections, repository
+> synchronization, activity feeds, and real-time updates are not implemented.
 
 ## Product goals
 
@@ -31,13 +31,17 @@ DevSync is intended to help teams:
   -----------------------------------------------------------------------
   Module                  Purpose                 Status
   ----------------------- ----------------------- -----------------------
-  Team dashboard          Projects, members,      Planned
-                          recent activity,        
+  Workspace and projects  Organizations and       Implemented: list
+                          project management      organizations, create and
+                                                  list projects, view
+                                                  project details
+
+  Team dashboard          Members, activity,      Planned
                           branches and merge      
                           requests                
 
-  Git provider            Connect repositories,   Planned
-  integration             starting with GitLab    
+  Git provider            Connect and synchronize Planned; no provider
+  integration             repositories            OAuth or sync implemented
 
   Activity tracking       Normalize and display   Planned
                           repository events       
@@ -69,10 +73,11 @@ require a future opt-in CLI or IDE extension.
 -   React + TypeScript
 -   Vite
 -   Tailwind CSS v4
--   shadcn/ui (selected; initialize and add components as needed)
--   Planned supporting tools: React Router, TanStack Query, Zustand
-    where justified, React Hook Form, Zod, TanStack Table, Recharts, and
-    Lucide React
+-   Tailwind CSS v4 and locally owned shadcn/ui components
+-   React Router, TanStack Query, Zustand, React Hook Form, Zod, and
+    Lucide React are configured and used in the frontend
+-   TanStack Table, Recharts, and Motion are available/planned for future
+    features where needed
 
 ### Backend and infrastructure
 
@@ -80,16 +85,19 @@ Implemented foundation:
 
 -   Node.js + Express + TypeScript API scaffold
 -   Zod environment validation and CORS configuration
--   PostgreSQL + Prisma 7 schema, initial migration, and generated client
--   Registration endpoint with password hashing and transactional
-    user/organization/membership creation
--   Vitest + Supertest health and registration validation tests
+-   PostgreSQL + Prisma 7 schema, migrations, and generated client
+-   Registration, login, refresh, logout, and authenticated current-user
+    endpoints; passwords are hashed and refresh tokens are rotated
+-   Organization listing and organization-scoped project CRUD with
+    membership and manager authorization
+-   Vitest + Supertest health, auth, organization, and project tests
+-   Pino API request and error logging
 
 Planned:
 
--   Login and JWT access-token authentication with rotating refresh tokens
--   Domain routes, services, repositories, and persistence workflows
--   Socket.IO, Pino, and Docker
+-   Git provider OAuth, repository synchronization, and webhooks
+-   Activity, notifications, and real-time delivery
+-   Docker and deployment configuration
 
 ### Integrations
 
@@ -119,7 +127,7 @@ devsync/
 └── pnpm-workspace.yaml
 ```
 
-This is the target layout. Inspect the actual repository before assuming
+This is a high-level layout. Inspect the actual repository before assuming
 every planned file or module exists.
 
 ## Prerequisites

@@ -28,7 +28,7 @@ The architecture should:
 flowchart LR
     Dev[Developer / Team Lead]
     Browser[Web Browser]
-    Git[GitLab]
+    Git[Git provider (planned)]
     Web[DevSync Web App]
     API[DevSync API]
     DB[(PostgreSQL)]
@@ -43,8 +43,28 @@ flowchart LR
     API --> Socket
 ```
 
-GitLab is the first planned provider. GitHub can be added later through
-the same integration boundary.
+GitLab remains the first planned provider, with GitHub as a possible
+later provider. No provider OAuth, API access, webhooks, or synchronization
+is implemented. Provider integration is currently deferred.
+
+## 2.1 Current implemented slice
+
+-   The web app provides signup, login, session restoration, protected
+    workspace routes, organization/project views, and a project details
+    page.
+-   The API provides health, authentication, organization listing, and
+    organization-scoped project routes.
+-   PostgreSQL and Prisma persist users, organizations, memberships,
+    refresh tokens, projects, and repository metadata.
+-   Organization membership is checked on organization-scoped project
+    routes. Owners and admins can create, update, and delete projects;
+    organization members can read them.
+-   The repository schema exists, but repository management endpoints,
+    provider authorization, and repository synchronization are not
+    implemented. The project details page must describe repositories as
+    not connected until that functionality exists.
+-   Socket.IO, activity processing, notifications, and provider webhooks
+    remain planned.
 
 ## 3. Container-level architecture
 
@@ -70,8 +90,8 @@ flowchart TB
       Modules --> Realtime
     end
 
-    DB[("PostgreSQL — planned")]
-    Provider["GitLab API / Webhooks"]
+    DB[("PostgreSQL — implemented for current domain models")]
+    Provider["GitLab API / Webhooks (planned)"]
     Redis[("Redis — optional future scaling")]
 
     Query -->|"HTTPS"| HTTP
@@ -101,22 +121,21 @@ flowchart TB
 
 ### Persistence responsibilities
 
-PostgreSQL is the planned source of truth for users, organizations,
-memberships, projects, connected repositories, provider events, and
-notifications. Prisma 7 with the PostgreSQL driver adapter is configured
-for `apps/api`. The initial schema and migration cover users,
-organizations, memberships, and refresh tokens. A generated Prisma
-client and shared client module are present; product authentication and
-domain data flows are not implemented yet.
+PostgreSQL is the source of truth for the implemented users,
+organizations, memberships, refresh tokens, and projects. The Prisma
+schema and migrations also define repository metadata, but no repository
+API currently reads or writes it. Prisma 7 with the PostgreSQL driver
+adapter is configured for `apps/api`; migrations and a generated Prisma
+client are present. Provider connections, synchronized repository data,
+activity events, and notifications are not implemented.
 
 Add schema and migrations alongside the feature that needs them rather
 than speculatively implementing every planned table.
 
-The selected authentication design is short-lived JWT access tokens
-with rotating, persisted refresh tokens. Access-token verification can
-be stateless; refresh-token hashes are stored so tokens can be rotated
-and revoked. The registration endpoint is implemented; login and the
-access/refresh-token lifecycle are not implemented yet.
+Authentication uses short-lived JWT access tokens with rotating,
+persisted refresh tokens. Refresh-token hashes are stored so tokens can
+be rotated and revoked. Registration, login, refresh, logout, current
+user lookup, and frontend session restoration are implemented.
 
 ### Database migration workflow
 
@@ -197,7 +216,9 @@ must be designed and migrated as features are implemented.
   Project                             A team work area within an
                                       organization
 
-  Repository                          A connected Git provider repository
+  Repository                          Repository metadata associated with
+                                      a project; provider connection and
+                                      synchronization are not implemented
 
   Provider installation/connection    Authorized connection to GitLab or
                                       another provider
@@ -372,6 +393,25 @@ these principles:
 -   Avoid exposing database records directly as public API contracts.
 -   Document endpoints with OpenAPI when the API surface becomes stable.
 
+### Currently implemented API surface
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/health` | API health check |
+| `POST` | `/api/v1/auth/register` | Register a user and create an organization |
+| `POST` | `/api/v1/auth/login` | Authenticate and issue access/refresh tokens |
+| `POST` | `/api/v1/auth/refresh` | Rotate the refresh token and issue an access token |
+| `POST` | `/api/v1/auth/logout` | Revoke the refresh-token family |
+| `GET` | `/api/v1/auth/me` | Return the authenticated user |
+| `GET` | `/api/v1/organizations` | List organizations for the authenticated user |
+| `GET` | `/api/v1/organizations/:organizationId/projects` | List projects for an authorized organization member |
+| `POST` | `/api/v1/organizations/:organizationId/projects` | Create a project; owner/admin only |
+| `GET` | `/api/v1/organizations/:organizationId/projects/:projectId` | Get a project in an authorized organization |
+| `PATCH` | `/api/v1/organizations/:organizationId/projects/:projectId` | Update a project; owner/admin only |
+| `DELETE` | `/api/v1/organizations/:organizationId/projects/:projectId` | Delete a project; owner/admin only |
+
+Repository API routes and provider OAuth endpoints are not implemented.
+
 ## 12. Frontend structure principles
 
 The current frontend lives in `apps/web`. As features grow, a possible
@@ -471,9 +511,14 @@ consequences.
                           rotating refresh tokens database lookup; stored
                                                   refresh-token hashes
                                                   allow rotation and
-                                                  revocation. Registration
-                                                  is implemented; token
-                                                  flows remain planned.
+                                                  revocation. The auth
+                                                  lifecycle is implemented.
+
+  2026-12-03              Defer Git provider      Provider OAuth and
+                          integration             synchronization remain
+                                                  deferred; schema presence
+                                                  does not mean repositories
+                                                  are connected.
   -----------------------------------------------------------------------
 
 ## 16. Keeping this document accurate
