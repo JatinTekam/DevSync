@@ -16,8 +16,17 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
+  CardTitle
 } from "../components/ui/card";
+import{
+Dialog,
+DialogClose,
+DialogContent,
+DialogDescription,
+DialogFooter,
+DialogHeader,
+DialogTitle,
+}from "../components/ui/dialog"
 import { Input } from "../components/ui/input";
 import {
   getAvailableGitHubRepositories,
@@ -32,6 +41,7 @@ export function ProjectDetailPage() {
   const navigate = useNavigate();
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState("");
@@ -192,18 +202,6 @@ export function ProjectDetailPage() {
     });
   }
 
-  function handleDelete() {
-    if (!projectQuery.data) return;
-
-    const confirmed = window.confirm(
-      `Delete project "${projectQuery.data.name}"? This cannot be undone.`,
-    );
-
-    if (confirmed) {
-      deleteMutation.mutate();
-    }
-  }
-
   return (
     <main className="min-h-screen bg-muted/30">
       <div className="mx-auto max-w-4xl px-5 py-10 sm:px-8">
@@ -248,7 +246,7 @@ export function ProjectDetailPage() {
                     </Button>
                     <Button
                       variant="destructive"
-                      onClick={handleDelete}
+                      onClick={() => setIsDeleteDialogOpen(true)}
                       disabled={deleteMutation.isPending}
                     >
                       <Trash2 />
@@ -264,13 +262,56 @@ export function ProjectDetailPage() {
                   controls are unavailable.
                 </p>
               )}
-
-              {deleteMutation.isError && (
-                <p className="mt-4 text-sm text-destructive" role="alert">
-                  Could not delete this project. Please try again.
-                </p>
-              )}
             </header>
+
+            <Dialog
+              open={isDeleteDialogOpen}
+              onOpenChange={(open) => {
+                if (!deleteMutation.isPending || open) {
+                  setIsDeleteDialogOpen(open);
+                }
+              }}
+            >
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Delete project?</DialogTitle>
+                  <DialogDescription>
+                    Delete “{projectQuery.data.name}”? This action cannot be
+                    undone.
+                  </DialogDescription>
+                </DialogHeader>
+
+                {deleteMutation.isError && (
+                  <p className="text-sm text-destructive" role="alert">
+                    {deleteMutation.error.message ||
+                      "Could not delete this project."}
+                  </p>
+                )}
+
+                <DialogFooter>
+                  <DialogClose
+                    render={
+                      <Button
+                        variant="outline"
+                        disabled={deleteMutation.isPending}
+                      />
+                    }
+                  >
+                    Cancel
+                  </DialogClose>
+
+                  <Button
+                    variant="destructive"
+                    onClick={() => deleteMutation.mutate()}
+                    disabled={deleteMutation.isPending}
+                  >
+                    {deleteMutation.isPending
+                      ? "Deleting..."
+                      : "Delete project"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
 
             {isEditing && (
               <Card className="mt-8">
