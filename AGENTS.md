@@ -47,7 +47,7 @@ Do not represent planned capabilities as already implemented.
 
 ## 2. Current implementation status
 
-This section records the verified implementation status as of 2026-12-03.
+This section records the verified implementation status as of 2026-12-21.
 Inspect the repository before relying on it, because implementation may
 have progressed.
 
@@ -61,37 +61,35 @@ have progressed.
   Frontend                            React + TypeScript + Vite app under
                                       `apps/web`; signup/login, session
                                       restoration, protected workspace,
-                                      organization and project views
+                                      organization, member, and project
+                                      views; TanStack Query is in use
 
-  Frontend dev server                 Started successfully
-
-  Tailwind CSS                        Tailwind CSS v4 and
-                                      `@tailwindcss/vite` configured;
-                                      test styling verified in browser
-
-  UI components                       Tailwind CSS v4 and locally owned
-                                      shadcn/ui components installed and
-                                      used
+  Frontend styling                    Tailwind CSS v4 and locally owned
+                                      shadcn/ui components are configured
+                                      and used
 
   Backend                             Express + TypeScript API in
                                       `apps/api` with CORS, Zod
                                       environment validation, health,
-                                      auth, organization, and project
-                                      routes
+                                      auth, organization, member, and
+                                      project routes
 
   Shared package                      `packages/shared` directory
-                                      created; package implementation not
-                                      yet confirmed
+                                      is not currently present; the
+                                      workspace includes a `packages/*`
+                                      glob for future packages
 
   Database                            PostgreSQL + Prisma 7; User,
                                       Organization, Membership,
                                       RefreshToken, Project, and
                                       Repository models and migrations
-                                      present
+                                      present; repository metadata is
+                                      modeled but not connected/synced
 
   API tests                           Vitest + Supertest tests cover
-                                      health, auth, organizations, and
-                                      projects; setup requires an
+                                      health, auth, organizations,
+                                      members, and projects; setup
+                                      requires an
                                       isolated `TEST_DATABASE_URL`
 
   Authentication                      Registration, login, JWT access
@@ -99,6 +97,17 @@ have progressed.
                                       logout, current-user endpoint, and
                                       frontend session restoration
                                       implemented
+
+  Organization members                Members can list organization
+                                      members; owners/admins can add an
+                                      existing DevSync account and remove
+                                      non-owner members. Invitations and
+                                      role changes are not implemented.
+
+  Projects                            Organization-scoped project CRUD
+                                      implemented; members can read, and
+                                      owners/admins can create, update,
+                                      or delete
 
   Real-time                           Socket.IO is planned, not confirmed
                                       as installed/configured
@@ -117,13 +126,14 @@ devsync/
 ├── apps/
 │   ├── web/                 # Vite + React + TypeScript frontend
 │   └── api/                 # Express + TypeScript API foundation
-├── packages/
-│   └── shared/              # Planned shared TypeScript contracts/types
 ├── docs/                    # Product and engineering documentation
 ├── package.json             # Workspace root
 ├── pnpm-workspace.yaml
 └── AGENTS.md                # This file
 ```
+
+The workspace permits future packages under `packages/*`, but no shared
+package currently exists.
 
 The exact files inside each directory can change. Always inspect the
 current tree before editing. Do not create duplicate files or assume a
@@ -287,7 +297,7 @@ file currently open or edited on a developer's machine**.
 
 ## 7. Backend guidance
 
-When the backend is implemented, prefer clear feature/module boundaries.
+For backend features, prefer clear feature/module boundaries.
 A possible organization is:
 
 ``` text
@@ -353,6 +363,18 @@ pnpm --filter api dev
 pnpm --filter api test
 pnpm --filter api build
 pnpm --filter api build:prod
+```
+
+The API development script expects `apps/api/.env.development` with
+`JWT_ACCESS_SECRET` (at least 32 characters), `WEB_ORIGIN`, and
+`DATABASE_URL`; `PORT` defaults to `3000`. Generate the Prisma client and
+apply committed migrations to the local development database before the
+first API run:
+
+``` cmd
+set "NODE_ENV=development"
+pnpm --filter api exec prisma generate
+pnpm --filter api exec prisma migrate deploy
 ```
 
 `apps/api/tests/setup.ts` requires `TEST_DATABASE_URL` and assigns it as
@@ -457,6 +479,6 @@ changes.
 
 ------------------------------------------------------------------------
 
-**Last updated:** 2026-12-03\
+**Last updated:** 2026-12-21\
 **Document status:** Current project guidance; verify implementation
 status as the project evolves.

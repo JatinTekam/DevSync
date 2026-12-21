@@ -21,6 +21,7 @@ model User {
   updatedAt     DateTime       @updatedAt @db.Timestamptz(6)
   memberships   Membership[]
   refreshTokens RefreshToken[]
+  githubConnectStates GitHubConnectState[]
 }
 
 model Organization {
@@ -31,6 +32,8 @@ model Organization {
   updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
   memberships Membership[]
   projects    Project[]
+  githubInstallations  GitHubInstallation[]
+  githubConnectStates  GitHubConnectState[]
 }
 
 model Membership {
@@ -98,4 +101,32 @@ model Repository {
 
   @@unique([projectId, provider, providerRepositoryId])
   @@index([projectId, createdAt])
+}
+
+model GitHubConnectState {
+  id             String   @id @default(uuid()) @db.Uuid
+  stateHash      String   @unique @db.Char(64)
+  userId         String   @db.Uuid
+  organizationId String   @db.Uuid
+  expiresAt      DateTime @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, userId, expiresAt])
+}
+
+model GitHubInstallation {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  installationId BigInt   @unique
+  accountLogin   String   @db.VarChar(255)
+  accountType    String   @db.VarChar(32)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
 }
