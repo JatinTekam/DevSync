@@ -1,6 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import { listOrganizationGitHubRepositories } from "../github/github.service.js";
 import type {
   CreateProjectInput,
   UpdateProjectInput,
@@ -131,4 +132,54 @@ export async function deleteProject(
   if (result.count === 0) {
     throw new ProjectNotFoundError();
   }
+}
+
+export async function listProjectRepositories(
+  organizationId: string,
+  projectId: string,
+) {
+  await getProject(organizationId, projectId);
+
+  return prisma.repository.findMany({
+    where: { projectId },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function linkGitHubRepositoryToProject(
+  organizationId: string,
+  projectId: string,
+  providerRepositoryId: string,
+) {
+  await getProject(organizationId, projectId);
+
+  const availableRepositories =
+    await listOrganizationGitHubRepositories(organizationId);
+
+  const githubRepository = availableRepositories.find(
+    (repository) => repository.id === providerRepositoryId,
+  );
+
+  if (!githubRepository) {
+    throw new AppError(
+      404,
+      "GITHUB_REPOSITORY_NOT_ACCESSIBLE",
+      "That repository is not accessible through this organization's GitHub installation",
+    );
+  }
+
+  const name = githubRepository.fullName.slice(
+    githubRepository.fullName.lastIndexOf("/") + 1,
+  );
+
+  return prisma.repository.create({
+    data: {
+      projectId,
+      provider: "GITHUB",
+      providerRepositoryId: githubRepository.id,
+      name,
+      remoteUrl: githubRepository.cloneUrl,
+      defaultBranch: githubRepository.defaultBranch,
+    },
+  });
 }

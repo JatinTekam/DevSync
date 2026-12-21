@@ -12,6 +12,11 @@ import {
   listProjects,
   updateProject,
 } from "./project.service.js";
+import type { LinkGitHubRepositoryInput } from "./project.schema.js";
+import {
+  linkGitHubRepositoryToProject,
+  listProjectRepositories,
+} from "./project.service.js";
 
 function getOrganizationId(value: unknown): string {
   if (typeof value !== "string") {
@@ -74,4 +79,34 @@ export const deleteProjectController: RequestHandler = async (req, res) => {
   await deleteProject(organizationId, projectId);
 
   res.status(204).end();
+};
+
+export const listProjectRepositoriesController: RequestHandler = async (
+  req,
+  res,
+) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projectId = getProjectId(req.params.projectId);
+  const repositories = await listProjectRepositories(
+    organizationId,
+    projectId,
+  );
+
+  res.status(200).json({ repositories });
+};
+
+export const linkGitHubRepositoryController: RequestHandler<
+  Record<string, string>,
+  unknown,
+  LinkGitHubRepositoryInput
+> = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projectId = getProjectId(req.params.projectId);
+  const repository = await linkGitHubRepositoryToProject(
+    organizationId,
+    projectId,
+    req.body.providerRepositoryId,
+  );
+
+  res.status(201).json({ repository });
 };

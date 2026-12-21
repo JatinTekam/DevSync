@@ -9,10 +9,13 @@ overlapping changes before they become merge problems.
 
 > **Project status:** Early development. The React + TypeScript frontend
 > supports signup, login, session restoration, a protected workspace, and
-> project views. The Express + TypeScript API provides authentication,
-> organization listing, and organization-scoped project CRUD. PostgreSQL
-> models projects and repositories, but Git provider connections, repository
-> synchronization, activity feeds, and real-time updates are not implemented.
+> organization, member, and project views. The Express + TypeScript API
+> provides authentication, organization listing, organization member
+> management, and organization-scoped project CRUD. Member management adds
+> existing DevSync accounts; email invitations are not implemented.
+> PostgreSQL models projects and repository metadata, but Git provider
+> connections, repository synchronization, activity feeds, and real-time
+> updates are not implemented.
 
 ## Product goals
 
@@ -31,10 +34,13 @@ DevSync is intended to help teams:
   -----------------------------------------------------------------------
   Module                  Purpose                 Status
   ----------------------- ----------------------- -----------------------
-  Workspace and projects  Organizations and       Implemented: list
-                          project management      organizations, create and
-                                                  list projects, view
-                                                  project details
+  Workspace, members,     Organizations,          Implemented: list
+  and projects             membership, and         organizations and
+                          project management      members; add existing
+                                                  accounts and remove
+                                                  non-owners; create, list,
+                                                  view, update, and delete
+                                                  projects
 
   Team dashboard          Members, activity,      Planned
                           branches and merge      
@@ -88,9 +94,11 @@ Implemented foundation:
 -   PostgreSQL + Prisma 7 schema, migrations, and generated client
 -   Registration, login, refresh, logout, and authenticated current-user
     endpoints; passwords are hashed and refresh tokens are rotated
--   Organization listing and organization-scoped project CRUD with
-    membership and manager authorization
--   Vitest + Supertest health, auth, organization, and project tests
+-   Organization listing and member management; members can be listed,
+    while owners/admins can add existing accounts and remove non-owners
+-   Organization-scoped project CRUD; members can read, while owners/admins
+    can create, update, and delete projects
+-   Vitest + Supertest health, auth, organization, member, and project tests
 -   Pino API request and error logging
 
 Planned:
@@ -175,14 +183,26 @@ pnpm --dir apps/web lint
 
 ### API and database (development)
 
-The API uses a local PostgreSQL database. Configure `PORT`, `WEB_ORIGIN`,
-and `DATABASE_URL` in the ignored `apps/api/.env.development` file. Do
-not commit environment files or database credentials.
+The API requires a running PostgreSQL server and an already-created local
+database. Create an ignored
+`apps/api/.env.development` file with `JWT_ACCESS_SECRET` (at least 32
+characters), `WEB_ORIGIN` (for example `http://localhost:5173`), and
+`DATABASE_URL` (a PostgreSQL connection URL). `PORT` is optional and
+defaults to `3000`. Do not commit environment files or database credentials.
+
+Before starting the API for the first time, generate the Prisma client and
+apply the committed migrations to the database named in `DATABASE_URL`:
+
+``` cmd
+set "NODE_ENV=development"
+pnpm --filter api exec prisma generate
+pnpm --filter api exec prisma migrate deploy
+```
 
 Start the API:
 
 ``` bash
-pnpm --filter api dev
+pnpm dev:api
 ```
 
 The health endpoint is available at

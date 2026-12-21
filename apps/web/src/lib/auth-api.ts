@@ -72,6 +72,27 @@ export type OrganizationMember = {
   }
 }
 
+export type AvailableGitHubRepository = {
+  id: string;
+  fullName: string;
+  htmlUrl: string;
+  cloneUrl: string;
+  isPrivate: boolean;
+  defaultBranch: string | null;
+};
+
+export type ProjectRepository = {
+  id: string;
+  projectId: string;
+  provider: "GITHUB" | "GITLAB";
+  providerRepositoryId: string;
+  name: string;
+  remoteUrl: string;
+  defaultBranch: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 
 export class AuthApiError extends Error {
   readonly code: string;
@@ -284,4 +305,47 @@ export async function deleteProject(
       },
     },
   )
+}
+
+export async function getAvailableGitHubRepositories(
+  accessToken: string,
+  organizationId: string,
+) {
+  const result = await request<{ repositories: AvailableGitHubRepository[] }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/github/repositories`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+
+  return result.repositories;
+}
+
+export async function getProjectRepositories(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  const result = await request<{ repositories: ProjectRepository[] }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/repositories`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+
+  return result.repositories;
+}
+
+export async function linkGitHubRepository(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+  providerRepositoryId: string,
+) {
+  const result = await request<{ repository: ProjectRepository }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/repositories`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ providerRepositoryId }),
+    },
+  );
+
+  return result.repository;
 }
