@@ -50,15 +50,18 @@ is implemented. Provider integration is currently deferred.
 ## 2.1 Current implemented slice
 
 -   The web app provides signup, login, session restoration, protected
-    workspace routes, organization/project views, and a project details
-    page.
--   The API provides health, authentication, organization listing, and
-    organization-scoped project routes.
+    workspace routes, organization/member/project views, and a project
+    details page.
+-   The API provides health, authentication, organization listing,
+    organization member management, and organization-scoped project routes.
 -   PostgreSQL and Prisma persist users, organizations, memberships,
     refresh tokens, projects, and repository metadata.
 -   Organization membership is checked on organization-scoped project
     routes. Owners and admins can create, update, and delete projects;
     organization members can read them.
+-   Organization members can list members. Owners and admins can add an
+    existing DevSync account or remove a non-owner member. Email invitations,
+    membership role changes, and owner removal are not implemented.
 -   The repository schema exists, but repository management endpoints,
     provider authorization, and repository synchronization are not
     implemented. The project details page must describe repositories as
@@ -72,7 +75,7 @@ is implemented. Provider integration is currently deferred.
 flowchart TB
     subgraph Client["Client"]
       UI["React + TypeScript + Vite"]
-      Query["TanStack Query (planned)"]
+      Query["TanStack Query"]
       UI --> Query
     end
 
@@ -169,8 +172,12 @@ documentation, or chat.
 
 ## 4. Proposed domain modules
 
-The following is a suggested backend organization. Adapt it to the
-actual codebase when the API is created.
+The current API has `auth`, `organizations`, `members`, and `projects`
+modules, alongside configuration, middleware, persistence, and shared
+utilities. Additional provider, activity, and notification modules remain
+planned. Keep provider-specific API calls and payload mapping inside
+provider adapters. Domain modules should consume normalized events rather
+than depending directly on GitLab payload shapes.
 
 ``` text
 apps/api/src/
@@ -192,10 +199,6 @@ apps/api/src/
 ├── app.ts
 └── server.ts
 ```
-
-Keep provider-specific API calls and payload mapping inside provider
-adapters. Domain modules should consume normalized events rather than
-depending directly on GitLab payload shapes.
 
 ## 5. Core domain concepts
 
@@ -404,13 +407,18 @@ these principles:
 | `POST` | `/api/v1/auth/logout` | Revoke the refresh-token family |
 | `GET` | `/api/v1/auth/me` | Return the authenticated user |
 | `GET` | `/api/v1/organizations` | List organizations for the authenticated user |
+| `GET` | `/api/v1/organizations/:organizationId/members` | List members of an organization; organization members only |
+| `POST` | `/api/v1/organizations/:organizationId/members` | Add an existing DevSync account as a member; owner/admin only |
+| `DELETE` | `/api/v1/organizations/:organizationId/members/:userId` | Remove a non-owner member; owner/admin only |
 | `GET` | `/api/v1/organizations/:organizationId/projects` | List projects for an authorized organization member |
 | `POST` | `/api/v1/organizations/:organizationId/projects` | Create a project; owner/admin only |
 | `GET` | `/api/v1/organizations/:organizationId/projects/:projectId` | Get a project in an authorized organization |
 | `PATCH` | `/api/v1/organizations/:organizationId/projects/:projectId` | Update a project; owner/admin only |
 | `DELETE` | `/api/v1/organizations/:organizationId/projects/:projectId` | Delete a project; owner/admin only |
 
-Repository API routes and provider OAuth endpoints are not implemented.
+Adding a member requires an existing DevSync account; invitations and
+membership role changes are not implemented. Repository API routes and
+provider OAuth endpoints are also not implemented.
 
 ## 12. Frontend structure principles
 
