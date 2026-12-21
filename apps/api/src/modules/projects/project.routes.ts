@@ -7,12 +7,15 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { validateBody } from "../../middleware/validate-body.js";
 import {
   createProjectSchema,
+  linkGitHubRepositorySchema,
   updateProjectSchema,
 } from "./project.schema.js";
 import {
   createProjectController,
   deleteProjectController,
   getProjectController,
+  linkGitHubRepositoryController,
+  listProjectRepositoriesController,
   listProjectsController,
   updateProjectController,
 } from "./project.controller.js";
@@ -31,6 +34,18 @@ projectRouter.post(
   createProjectController,
 );
 
+projectRouter.get(
+  "/:projectId/repositories",
+  listProjectRepositoriesController,
+);
+
+projectRouter.post(
+  "/:projectId/repositories",
+  requireOrganizationManager,
+  validateBody(linkGitHubRepositorySchema),
+  linkGitHubRepositoryController,
+);
+
 projectRouter.patch(
   "/:projectId",
   requireOrganizationManager,
@@ -43,3 +58,4 @@ projectRouter.delete(
   requireOrganizationManager,
   deleteProjectController,
 );
+

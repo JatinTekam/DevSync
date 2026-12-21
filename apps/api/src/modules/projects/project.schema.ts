@@ -23,5 +23,12 @@ export const updateProjectSchema = z
     message: "Provide at least one field to update",
   });
 
+export const linkGitHubRepositorySchema = z.object({
+  providerRepositoryId: z.string().regex(/^\d+$/).max(255),
+});
+
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
+export type LinkGitHubRepositoryInput = z.infer<
+  typeof linkGitHubRepositorySchema
+>;
