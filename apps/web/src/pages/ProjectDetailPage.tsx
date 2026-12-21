@@ -1,76 +1,146 @@
-import { useState, type FormEvent } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, FolderGit2, Pencil, Trash2 } from "lucide-react"
-import { Link, useNavigate, useParams } from "react-router-dom"
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, FolderGit2, Pencil, Trash2 } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   deleteProject,
   getOrganizations,
   getProject,
   updateProject,
-} from "../lib/auth-api"
-import { useAuthStore } from "../stores/auth-store"
-import { Badge } from "../components/ui/badge"
-import { Button } from "../components/ui/button"
+} from "../lib/auth-api";
+import { useAuthStore } from "../stores/auth-store";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "../components/ui/card"
-import { Input } from "../components/ui/input"
+} from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import {
+  getAvailableGitHubRepositories,
+  getProjectRepositories,
+  linkGitHubRepository,
+} from "../lib/auth-api";
 
 export function ProjectDetailPage() {
-  const { organizationId, projectId } = useParams()
-  const accessToken = useAuthStore((state) => state.accessToken)
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const { organizationId, projectId } = useParams();
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
-  const [isEditing, setIsEditing] = useState(false)
-  const [name, setName] = useState("")
-  const [description, setDescription] = useState("")
-  const [formError, setFormError] = useState("")
+  const [isEditing, setIsEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [formError, setFormError] = useState("");
+  const [selectedRepositoryId, setSelectedRepositoryId] = useState("");
 
   const projectQuery = useQuery({
     queryKey: ["project", organizationId, projectId],
     enabled: Boolean(accessToken && organizationId && projectId),
     queryFn: () => {
       if (!accessToken || !organizationId || !projectId) {
-        throw new Error("Project details are unavailable.")
+        throw new Error("Project details are unavailable.");
       }
 
-      return getProject(accessToken, organizationId, projectId)
+      return getProject(accessToken, organizationId, projectId);
     },
-  })
+  });
 
   const organizationsQuery = useQuery({
     queryKey: ["organizations"],
     enabled: Boolean(accessToken),
     queryFn: () => {
       if (!accessToken) {
-        throw new Error("Your session is unavailable.")
+        throw new Error("Your session is unavailable.");
       }
 
-      return getOrganizations(accessToken)
+      return getOrganizations(accessToken);
     },
-  })
+  });
 
   const role = organizationsQuery.data?.find(
     (item) => item.organization.id === organizationId,
-  )?.role
-  const canManage = role === "OWNER" || role === "ADMIN"
+  )?.role;
+  const canManage = role === "OWNER" || role === "ADMIN";
+
+  const linkedRepositoriesQuery = useQuery({
+    queryKey: ["project-repositories", organizationId, projectId],
+    enabled: Boolean(accessToken && organizationId && projectId),
+    queryFn: () => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Project repositories are unavailable.");
+      }
+
+      return getProjectRepositories(accessToken, organizationId, projectId);
+    },
+  });
+
+  const availableRepositoriesQuery = useQuery({
+    queryKey: ["github-repositories", organizationId],
+    enabled: Boolean(accessToken && organizationId && canManage),
+    queryFn: () => {
+      if (!accessToken || !organizationId) {
+        throw new Error("GitHub repositories are unavailable.");
+      }
+
+      return getAvailableGitHubRepositories(accessToken, organizationId);
+    },
+  });
+
+  const linkRepositoryMutation = useMutation({
+    mutationFn: (repositoryId: string) => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Project details are unavailable.");
+      }
+
+      return linkGitHubRepository(
+        accessToken,
+        organizationId,
+        projectId,
+        repositoryId,
+      );
+    },
+    onSuccess: async () => {
+      setSelectedRepositoryId("");
+      await queryClient.invalidateQueries({
+        queryKey: ["project-repositories", organizationId, projectId],
+      });
+    },
+  });
+
+  const linkedRepositoryIds = new Set(
+    linkedRepositoriesQuery.data?.map(
+      (repository) => repository.providerRepositoryId,
+    ) ?? [],
+  );
+
+  const repositoriesToAdd =
+    availableRepositoriesQuery.data?.filter(
+      (repository) => !linkedRepositoryIds.has(repository.id),
+    ) ?? [];
+
+  function handleLinkRepository(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (selectedRepositoryId) {
+      linkRepositoryMutation.mutate(selectedRepositoryId);
+    }
+  }
 
   const updateMutation = useMutation({
     mutationFn: (input: { name: string; description: string | null }) => {
       if (!accessToken || !organizationId || !projectId) {
-        throw new Error("Project details are unavailable.")
+        throw new Error("Project details are unavailable.");
       }
 
-      return updateProject(accessToken, organizationId, projectId, input)
+      return updateProject(accessToken, organizationId, projectId, input);
     },
     onSuccess: async () => {
-      setIsEditing(false)
-      setFormError("")
+      setIsEditing(false);
+      setFormError("");
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["project", organizationId, projectId],
@@ -78,59 +148,59 @@ export function ProjectDetailPage() {
         queryClient.invalidateQueries({
           queryKey: ["projects", organizationId],
         }),
-      ])
+      ]);
     },
-  })
+  });
 
   const deleteMutation = useMutation({
     mutationFn: () => {
       if (!accessToken || !organizationId || !projectId) {
-        throw new Error("Project details are unavailable.")
+        throw new Error("Project details are unavailable.");
       }
 
-      return deleteProject(accessToken, organizationId, projectId)
+      return deleteProject(accessToken, organizationId, projectId);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: ["projects", organizationId],
-      })
-      navigate("/workspace")
+      });
+      navigate("/workspace");
     },
-  })
+  });
 
   function startEditing() {
-    if (!projectQuery.data) return
+    if (!projectQuery.data) return;
 
-    setName(projectQuery.data.name)
-    setDescription(projectQuery.data.description ?? "")
-    setFormError("")
-    setIsEditing(true)
+    setName(projectQuery.data.name);
+    setDescription(projectQuery.data.description ?? "");
+    setFormError("");
+    setIsEditing(true);
   }
 
   function handleUpdate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+    event.preventDefault();
 
-    const trimmedName = name.trim()
+    const trimmedName = name.trim();
     if (trimmedName.length < 2) {
-      setFormError("Project name must be at least 2 characters.")
-      return
+      setFormError("Project name must be at least 2 characters.");
+      return;
     }
 
     updateMutation.mutate({
       name: trimmedName,
       description: description.trim() || null,
-    })
+    });
   }
 
   function handleDelete() {
-    if (!projectQuery.data) return
+    if (!projectQuery.data) return;
 
     const confirmed = window.confirm(
       `Delete project "${projectQuery.data.name}"? This cannot be undone.`,
-    )
+    );
 
     if (confirmed) {
-      deleteMutation.mutate()
+      deleteMutation.mutate();
     }
   }
 
@@ -239,9 +309,7 @@ export function ProjectDetailPage() {
                       <textarea
                         id="project-description"
                         value={description}
-                        onChange={(event) =>
-                          setDescription(event.target.value)
-                        }
+                        onChange={(event) => setDescription(event.target.value)}
                         maxLength={500}
                         rows={3}
                         className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -256,11 +324,10 @@ export function ProjectDetailPage() {
                     )}
 
                     <div className="flex gap-2">
-                      <Button
-                        type="submit"
-                        disabled={updateMutation.isPending}
-                      >
-                        {updateMutation.isPending ? "Saving..." : "Save changes"}
+                      <Button type="submit" disabled={updateMutation.isPending}>
+                        {updateMutation.isPending
+                          ? "Saving..."
+                          : "Save changes"}
                       </Button>
                       <Button
                         type="button"
@@ -283,22 +350,124 @@ export function ProjectDetailPage() {
                     <FolderGit2 className="size-5 text-muted-foreground" />
                     <CardTitle>Repositories</CardTitle>
                   </div>
-                  <Badge variant="outline">Not connected</Badge>
+                  <Badge variant="outline">
+                    {linkedRepositoriesQuery.isPending
+                      ? "Loading"
+                      : linkedRepositoriesQuery.data?.length
+                        ? `${linkedRepositoriesQuery.data.length} connected`
+                        : "None connected"}
+                  </Badge>
                 </div>
                 <CardDescription>
-                  Repository data and activity aren’t synced yet.
+                  GitHub repositories linked to this project.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Git provider integration is deferred. Connected repositories
-                  will appear here once provider support is implemented.
-                </p>
+
+              <CardContent className="space-y-4">
+                {linkedRepositoriesQuery.isError && (
+                  <p className="text-sm text-destructive" role="alert">
+                    Could not load project repositories.
+                  </p>
+                )}
+
+                {linkedRepositoriesQuery.isSuccess &&
+                  linkedRepositoriesQuery.data.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      No repositories are linked to this project yet.
+                    </p>
+                  )}
+
+                {linkedRepositoriesQuery.isSuccess &&
+                  linkedRepositoriesQuery.data.length > 0 && (
+                    <ul className="space-y-2">
+                      {linkedRepositoriesQuery.data.map((repository) => (
+                        <li
+                          key={repository.id}
+                          className="rounded-lg bg-muted/50 p-3"
+                        >
+                          <p className="font-medium">{repository.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {repository.provider}
+                            {repository.defaultBranch
+                              ? ` · default branch: ${repository.defaultBranch}`
+                              : ""}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                {canManage && (
+                  <>
+                    {availableRepositoriesQuery.isError && (
+                      <p className="text-sm text-destructive" role="alert">
+                        {availableRepositoriesQuery.error.message ||
+                          "Could not load available GitHub repositories."}
+                      </p>
+                    )}
+
+                    {availableRepositoriesQuery.isSuccess &&
+                      (repositoriesToAdd.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          No additional GitHub repositories are available to
+                          add.
+                        </p>
+                      ) : (
+                        <form
+                          onSubmit={handleLinkRepository}
+                          className="flex flex-col gap-3 sm:flex-row"
+                        >
+                          <label
+                            htmlFor="github-repository"
+                            className="sr-only"
+                          >
+                            Select a GitHub repository
+                          </label>
+                          <select
+                            id="github-repository"
+                            value={selectedRepositoryId}
+                            onChange={(event) =>
+                              setSelectedRepositoryId(event.target.value)
+                            }
+                            required
+                            className="min-h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
+                          >
+                            <option value="">Select a repository</option>
+                            {repositoriesToAdd.map((repository) => (
+                              <option key={repository.id} value={repository.id}>
+                                {repository.fullName}
+                                {repository.isPrivate ? " (private)" : ""}
+                              </option>
+                            ))}
+                          </select>
+
+                          <Button
+                            type="submit"
+                            disabled={
+                              !selectedRepositoryId ||
+                              linkRepositoryMutation.isPending
+                            }
+                          >
+                            {linkRepositoryMutation.isPending
+                              ? "Adding..."
+                              : "Add repository"}
+                          </Button>
+                        </form>
+                      ))}
+
+                    {linkRepositoryMutation.isError && (
+                      <p className="text-sm text-destructive" role="alert">
+                        {linkRepositoryMutation.error.message ||
+                          "Could not link this repository."}
+                      </p>
+                    )}
+                  </>
+                )}
               </CardContent>
             </Card>
           </>
         )}
       </div>
     </main>
-  )
+  );
 }
