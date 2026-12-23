@@ -431,7 +431,7 @@ export function ProjectDetailPage() {
                 )}
 
                 {activityQuery.isSuccess && activityQuery.data.length > 0 && (
-                  <ul className="space-y-3">
+                  <ul className="max-h-96 space-y-3 overflow-y-auto pr-2">
                     {activityQuery.data.map((item) => (
                       <li
                         key={item.id}
