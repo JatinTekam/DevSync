@@ -16,22 +16,23 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle
+  CardTitle,
 } from "../components/ui/card";
-import{
-Dialog,
-DialogClose,
-DialogContent,
-DialogDescription,
-DialogFooter,
-DialogHeader,
-DialogTitle,
-}from "../components/ui/dialog"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import {
   getAvailableGitHubRepositories,
   getProjectRepositories,
   linkGitHubRepository,
+  getProjectActivity,
 } from "../lib/auth-api";
 
 export function ProjectDetailPage() {
@@ -88,6 +89,19 @@ export function ProjectDetailPage() {
     },
   });
 
+  const activityQuery = useQuery({
+    queryKey: ["project-activity", organizationId, projectId],
+    enabled: Boolean(accessToken && organizationId && projectId),
+    refetchInterval: 30_000,
+    queryFn: () => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Project activity is unavailable.");
+      }
+
+      return getProjectActivity(accessToken, organizationId, projectId);
+    },
+  });
+
   const availableRepositoriesQuery = useQuery({
     queryKey: ["github-repositories", organizationId],
     enabled: Boolean(accessToken && organizationId && canManage),
@@ -115,9 +129,14 @@ export function ProjectDetailPage() {
     },
     onSuccess: async () => {
       setSelectedRepositoryId("");
-      await queryClient.invalidateQueries({
-        queryKey: ["project-repositories", organizationId, projectId],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["project-repositories", organizationId, projectId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["project-activity", organizationId, projectId],
+        }),
+      ]);
     },
   });
 
@@ -383,6 +402,77 @@ export function ProjectDetailPage() {
                 </CardContent>
               </Card>
             )}
+
+            <Card className="mt-8">
+              <CardHeader>
+                <CardTitle>Recent activity</CardTitle>
+                <CardDescription>
+                  GitHub pushes and pull requests for linked repositories.
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent>
+                {activityQuery.isPending && (
+                  <p className="text-sm text-muted-foreground">
+                    Loading activity...
+                  </p>
+                )}
+
+                {activityQuery.isError && (
+                  <p className="text-sm text-destructive" role="alert">
+                    Could not load project activity.
+                  </p>
+                )}
+
+                {activityQuery.isSuccess && activityQuery.data.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    No repository activity has been received yet.
+                  </p>
+                )}
+
+                {activityQuery.isSuccess && activityQuery.data.length > 0 && (
+                  <ul className="space-y-3">
+                    {activityQuery.data.map((item) => (
+                      <li
+                        key={item.id}
+                        className="rounded-lg border border-border p-3"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-medium">{item.summary}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {item.repository.name}
+                              {item.actorLogin ? ` · ${item.actorLogin}` : ""}
+                              {item.action ? ` · ${item.action}` : ""}
+                            </p>
+                          </div>
+
+                          {item.htmlUrl && (
+                            <a
+                              href={item.htmlUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs text-primary underline"
+                            >
+                              View
+                            </a>
+                          )}
+                        </div>
+
+                        <time
+                          dateTime={item.occurredAt ?? item.receivedAt}
+                          className="mt-2 block text-xs text-muted-foreground"
+                        >
+                          {new Date(
+                            item.occurredAt ?? item.receivedAt,
+                          ).toLocaleString()}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
 
             <Card className="mt-8">
               <CardHeader>

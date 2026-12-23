@@ -11,6 +11,7 @@ import {
   updateProjectSchema,
 } from "./project.schema.js";
 import {
+  listProjectActivityController,
   createProjectController,
   deleteProjectController,
   getProjectController,
@@ -44,6 +45,11 @@ projectRouter.post(
   requireOrganizationManager,
   validateBody(linkGitHubRepositorySchema),
   linkGitHubRepositoryController,
+);
+
+projectRouter.get(
+  "/:projectId/activity",
+  listProjectActivityController,
 );
 
 projectRouter.patch(

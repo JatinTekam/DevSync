@@ -16,6 +16,7 @@ import type { LinkGitHubRepositoryInput } from "./project.schema.js";
 import {
   linkGitHubRepositoryToProject,
   listProjectRepositories,
+  listProjectActivity
 } from "./project.service.js";
 
 function getOrganizationId(value: unknown): string {
@@ -109,4 +110,33 @@ export const linkGitHubRepositoryController: RequestHandler<
   );
 
   res.status(201).json({ repository });
+};
+
+
+export const listProjectActivityController: RequestHandler = async (req, res) => {
+  const organizationId = getOrganizationId(res.locals.organizationId);
+  const projectId = getProjectId(req.params.projectId);
+
+  const limitResult = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .safeParse(req.query.limit ?? "50");
+
+  if (!limitResult.success) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "Activity limit must be between 1 and 100",
+    );
+  }
+
+  const activity = await listProjectActivity(
+    organizationId,
+    projectId,
+    limitResult.data,
+  );
+
+  res.status(200).json({ activity });
 };

@@ -183,3 +183,39 @@ export async function linkGitHubRepositoryToProject(
     },
   });
 }
+
+export async function listProjectActivity(
+  organizationId: string,
+  projectId: string,
+  limit = 50,
+) {
+  await getProject(organizationId, projectId);
+
+  return prisma.gitHubWebhookEvent.findMany({
+    where: {
+      repository: {
+        projectId,
+      },
+    },
+    select: {
+      id: true,
+      eventType: true,
+      action: true,
+      summary: true,
+      actorLogin: true,
+      htmlUrl: true,
+      occurredAt: true,
+      receivedAt: true,
+      repository: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+    orderBy: {
+      receivedAt: "desc",
+    },
+    take: limit,
+  });
+}
