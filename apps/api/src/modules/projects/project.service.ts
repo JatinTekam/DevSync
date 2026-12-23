@@ -1,7 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import { listOrganizationGitHubRepositories } from "../github/github.service.js";
+import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles, type GitHubPullRequestWithFiles,} from "../github/github.service.js";
 import type {
   CreateProjectInput,
   UpdateProjectInput,
@@ -218,4 +218,174 @@ export async function listProjectActivity(
     },
     take: limit,
   });
+}
+
+function getGitHubOwnerAndRepository(remoteUrl: string) {
+  let url: URL;
+
+  try {
+    url = new URL(remoteUrl);
+  } catch {
+    throw new AppError(
+      500,
+      "GITHUB_REPOSITORY_URL_INVALID",
+      "A linked GitHub repository has an invalid URL",
+    );
+  }
+
+  const parts = url.pathname
+    .replace(/\.git$/, "")
+    .split("/")
+    .filter(Boolean);
+
+  if (url.hostname !== "github.com" || parts.length !== 2) {
+    throw new AppError(
+      500,
+      "GITHUB_REPOSITORY_URL_INVALID",
+      "A linked GitHub repository has an invalid URL",
+    );
+  }
+
+  return { owner: parts[0]!, repositoryName: parts[1]! };
+}
+
+type ProjectPullRequest = GitHubPullRequestWithFiles & {
+  repositoryId: string;
+  repositoryName: string;
+};
+
+export async function listProjectPullRequestOverlaps(
+  organizationId: string,
+  projectId: string,
+) {
+  await getProject(organizationId, projectId);
+
+  const repositories = await prisma.repository.findMany({
+    where: {
+      projectId,
+      provider: "GITHUB",
+    },
+    select: {
+      id: true,
+      name: true,
+      remoteUrl: true,
+    },
+  });
+
+  if (repositories.length === 0) {
+    return { pullRequests: [], overlaps: [] };
+  }
+
+  const installations = await prisma.gitHubInstallation.findMany({
+    where: { organizationId },
+    select: { installationId: true },
+  });
+
+  if (installations.length === 0) {
+    throw new AppError(
+      404,
+      "GITHUB_NOT_CONNECTED",
+      "No GitHub installation is connected to this organization",
+    );
+  }
+
+  const pullRequests: ProjectPullRequest[] = [];
+
+  for (const repository of repositories) {
+    const { owner, repositoryName } = getGitHubOwnerAndRepository(
+      repository.remoteUrl,
+    );
+
+    let repositoryPullRequests: GitHubPullRequestWithFiles[] | null = null;
+
+    for (const installation of installations) {
+      repositoryPullRequests = await listOpenGitHubPullRequestsWithFiles(
+        installation.installationId,
+        owner,
+        repositoryName,
+      );
+
+      if (repositoryPullRequests !== null) {
+        break;
+      }
+    }
+
+    if (repositoryPullRequests === null) {
+      throw new AppError(
+        502,
+        "GITHUB_REPOSITORY_ACCESS_LOST",
+        `The connected GitHub installation cannot access ${owner}/${repositoryName}`,
+      );
+    }
+
+    pullRequests.push(
+      ...repositoryPullRequests.map((pullRequest) => ({
+        ...pullRequest,
+        repositoryId: repository.id,
+        repositoryName: repository.name,
+      })),
+    );
+  }
+
+  const pullRequestsByFile = new Map<
+    string,
+    {
+      repositoryId: string;
+      repositoryName: string;
+      filePath: string;
+      pullRequests: Array<{
+        number: number;
+        title: string;
+        htmlUrl: string;
+      }>;
+    }
+  >();
+
+  for (const pullRequest of pullRequests) {
+    for (const filePath of pullRequest.files) {
+      const key = `${pullRequest.repositoryId}:${filePath}`;
+      const entry = pullRequestsByFile.get(key) ?? {
+        repositoryId: pullRequest.repositoryId,
+        repositoryName: pullRequest.repositoryName,
+        filePath,
+        pullRequests: [],
+      };
+
+      entry.pullRequests.push({
+        number: pullRequest.number,
+        title: pullRequest.title,
+        htmlUrl: pullRequest.htmlUrl,
+      });
+
+      pullRequestsByFile.set(key, entry);
+    }
+  }
+
+  const overlaps = [...pullRequestsByFile.values()]
+    .filter((entry) => entry.pullRequests.length > 1)
+    .sort((a, b) => a.filePath.localeCompare(b.filePath));
+
+  const overlappingFilesByPullRequest = new Map<string, Set<string>>();
+
+  for (const overlap of overlaps) {
+    for (const pullRequest of overlap.pullRequests) {
+      const key = `${overlap.repositoryId}:${pullRequest.number}`;
+      const files = overlappingFilesByPullRequest.get(key) ?? new Set<string>();
+      files.add(overlap.filePath);
+      overlappingFilesByPullRequest.set(key, files);
+    }
+  }
+
+  return {
+    pullRequests: pullRequests.map(({ files, ...pullRequest }) => ({
+      ...pullRequest,
+      changedFileCount: files.length,
+      overlappingFiles: [
+        ...(overlappingFilesByPullRequest.get(
+          `${pullRequest.repositoryId}:${pullRequest.number}`,
+        ) ?? new Set<string>()),
+      ].sort(),
+    })),
+    overlaps,
+  };
 }

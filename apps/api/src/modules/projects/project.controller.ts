@@ -9,6 +9,7 @@ import {
   createProject,
   deleteProject,
   getProject,
+  listProjectPullRequestOverlaps,
   listProjects,
   updateProject,
 } from "./project.service.js";
@@ -140,3 +141,17 @@ export const listProjectActivityController: RequestHandler = async (req, res) =>
 
   res.status(200).json({ activity });
 };
+
+
+export const listProjectPullRequestOverlapsController: RequestHandler =
+  async (req, res) => {
+    const organizationId = getOrganizationId(res.locals.organizationId);
+    const projectId = getProjectId(req.params.projectId);
+
+    const result = await listProjectPullRequestOverlaps(
+      organizationId,
+      projectId,
+    );
+
+    res.status(200).json(result);
+  };

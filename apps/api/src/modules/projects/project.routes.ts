@@ -19,6 +19,7 @@ import {
   listProjectRepositoriesController,
   listProjectsController,
   updateProjectController,
+  listProjectPullRequestOverlapsController,
 } from "./project.controller.js";
 
 export const projectRouter = Router({ mergeParams: true });
@@ -63,5 +64,10 @@ projectRouter.delete(
   "/:projectId",
   requireOrganizationManager,
   deleteProjectController,
+);
+
+projectRouter.get(
+  "/:projectId/pull-request-overlaps",
+  listProjectPullRequestOverlapsController,
 );
 

@@ -205,6 +205,109 @@ async function createInstallationToken(installationId: bigint) {
   return result.token;
 }
 
+export async function listOpenGitHubPullRequestsWithFiles(
+  installationId: bigint,
+  owner: string,
+  repositoryName: string,
+): Promise<GitHubPullRequestWithFiles[] | null> {
+  const token = await createInstallationToken(installationId);
+  const repositoryPath = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}`;
+
+  const pullRequests: z.infer<typeof openPullRequestSchema>[] = [];
+
+  for (let page = 1; page <= 50; page += 1) {
+    const response = await fetch(
+      `${repositoryPath}/pulls?state=open&per_page=100&page=${page}`,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+          "X-GitHub-Api-Version": githubApiVersion,
+        },
+      },
+    );
+
+    // A GitHub App installation without access to this repository gets a 404.
+    if (response.status === 404) {
+      return null;
+    }
+
+    if (!response.ok) {
+      throw new AppError(
+        502,
+        "GITHUB_PULL_REQUESTS_UNAVAILABLE",
+        "Open pull requests could not be loaded from GitHub",
+      );
+    }
+
+    const pagePullRequests = z
+      .array(openPullRequestSchema)
+      .parse(await response.json());
+
+    pullRequests.push(...pagePullRequests);
+
+    if (pagePullRequests.length < 100) {
+      break;
+    }
+
+    if (page === 50) {
+      throw new AppError(
+        502,
+        "GITHUB_TOO_MANY_PULL_REQUESTS",
+        "Too many open pull requests to load",
+      );
+    }
+  }
+
+  const result: GitHubPullRequestWithFiles[] = [];
+
+  for (const pullRequest of pullRequests) {
+    const files: string[] = [];
+
+    for (let page = 1; page <= 30; page += 1) {
+      const response = await fetch(
+        `${repositoryPath}/pulls/${pullRequest.number}/files?per_page=100&page=${page}`,
+        {
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${token}`,
+            "X-GitHub-Api-Version": githubApiVersion,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new AppError(
+          502,
+          "GITHUB_PULL_REQUEST_FILES_UNAVAILABLE",
+          "Changed files for an open pull request could not be loaded",
+        );
+      }
+
+      const pageFiles = pullRequestFilesSchema.parse(await response.json());
+      files.push(...pageFiles.map((file) => file.filename));
+
+      if (pageFiles.length < 100) {
+        break;
+      }
+    }
+
+    result.push({
+      number: pullRequest.number,
+      title: pullRequest.title,
+      htmlUrl: pullRequest.html_url,
+      author: pullRequest.user?.login ?? null,
+      baseBranch: pullRequest.base.ref,
+      headBranch: pullRequest.head.ref,
+      draft: pullRequest.draft,
+      updatedAt: pullRequest.updated_at,
+      files: [...new Set(files)],
+    });
+  }
+
+  return result;
+}
+
 export async function completeGitHubConnection(
   rawState: string,
   code: string,
@@ -308,6 +411,35 @@ const repositoriesResponseSchema = z.object({
     }),
   ),
 });
+
+const openPullRequestSchema = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  html_url: z.string().url(),
+  user: z.object({ login: z.string() }).nullish(),
+  base: z.object({ ref: z.string() }),
+  head: z.object({ ref: z.string() }),
+  draft: z.boolean(),
+  updated_at: z.string().datetime({ offset: true }),
+});
+
+const pullRequestFilesSchema = z.array(
+  z.object({
+    filename: z.string().min(1),
+  }),
+);
+
+export type GitHubPullRequestWithFiles = {
+  number: number;
+  title: string;
+  htmlUrl: string;
+  author: string | null;
+  baseBranch: string;
+  headBranch: string;
+  draft: boolean;
+  updatedAt: string;
+  files: string[];
+};
 
 export async function listOrganizationGitHubRepositories(
   organizationId: string,
