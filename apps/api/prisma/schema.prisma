@@ -96,11 +96,30 @@ model Repository {
   defaultBranch        String?     @db.VarChar(255)
   createdAt            DateTime    @default(now()) @db.Timestamptz(6)
   updatedAt            DateTime    @updatedAt @db.Timestamptz(6)
+  githubWebhookEvents GitHubWebhookEvent[]
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, provider, providerRepositoryId])
   @@index([projectId, createdAt])
+}
+
+model GitHubWebhookEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  deliveryId   String   @db.VarChar(100)
+  eventType    String   @db.VarChar(100)
+  action       String?  @db.VarChar(100)
+  summary      String   @db.VarChar(500)
+  actorLogin   String?  @db.VarChar(255)
+  htmlUrl      String?  @db.VarChar(500)
+  occurredAt   DateTime? @db.Timestamptz(6)
+  receivedAt   DateTime @default(now()) @db.Timestamptz(6)
+  repositoryId String   @db.Uuid
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, deliveryId])
+  @@index([repositoryId, receivedAt])
 }
 
 model GitHubConnectState {

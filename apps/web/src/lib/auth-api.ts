@@ -93,6 +93,49 @@ export type ProjectRepository = {
   updatedAt: string;
 };
 
+export type ProjectActivity = {
+  id: string;
+  eventType: "push" | "pull_request";
+  action: string | null;
+  summary: string;
+  actorLogin: string | null;
+  htmlUrl: string | null;
+  occurredAt: string | null;
+  receivedAt: string;
+  repository: {
+    id: string;
+    name: string;
+  };
+};
+
+export type ProjectPullRequestOverlaps = {
+  pullRequests: Array<{
+    repositoryId: string;
+    repositoryName: string;
+    number: number;
+    title: string;
+    htmlUrl: string;
+    author: string | null;
+    baseBranch: string;
+    headBranch: string;
+    draft: boolean;
+    updatedAt: string;
+    changedFileCount: number;
+    overlappingFiles: string[];
+  }>;
+  overlaps: Array<{
+    repositoryId: string;
+    repositoryName: string;
+    filePath: string;
+    pullRequests: Array<{
+      number: number;
+      title: string;
+      htmlUrl: string;
+    }>;
+  }>;
+};
+
+
 
 export class AuthApiError extends Error {
   readonly code: string;
@@ -332,6 +375,23 @@ export async function getProjectRepositories(
   return result.repositories;
 }
 
+export async function getProjectActivity(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  const result = await request<{ activity: ProjectActivity[] }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/activity?limit=50`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+
+  return result.activity;
+}
+
 export async function linkGitHubRepository(
   accessToken: string,
   organizationId: string,
@@ -348,4 +408,20 @@ export async function linkGitHubRepository(
   );
 
   return result.repository;
+}
+
+
+export async function getProjectPullRequestOverlaps(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  return request<ProjectPullRequestOverlaps>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/pull-request-overlaps`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
 }

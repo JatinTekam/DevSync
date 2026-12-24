@@ -7,12 +7,20 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { organizationRouter } from "./modules/organizations/organization.routes.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { githubCallbackRouter } from "./modules/github/github.routes.js";
+import { githubWebhookRouter } from "./modules/github/github-webhook.routes.js";
 
 export function createApp() {
   const app = express();
 
   app.use(requestLogger);
   app.use(cors(corsOptions));
+
+  app.use(
+  "/api/v1/github/webhook",
+  express.raw({ type: "application/json", limit: "25mb" }),
+  githubWebhookRouter,
+);
+
   app.use(express.json());
 
   //Routes
