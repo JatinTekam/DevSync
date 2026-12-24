@@ -38,7 +38,6 @@ model Organization {
 
 model Membership {
   id             String           @id @default(uuid()) @db.Uuid
-  userId         String           @db.Uuid
   organizationId String           @db.Uuid
   role           OrganizationRole @default(MEMBER)
   createdAt      DateTime         @default(now()) @db.Timestamptz(6)
