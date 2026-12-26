@@ -4,9 +4,7 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import {
-  syncGitHubRepositoryPullRequestSnapshots,
-} from "../projects/project.service.js";
+import { syncGitHubRepositoryPullRequestSnapshots } from "../projects/project.service.js";
 
 type NormalizedEvent = {
   installationId: bigint;
@@ -68,8 +66,6 @@ const pullRequestPayloadSchema = z.object({
   }),
 });
 
-
-
 function normalizeEvent(event: string, payload: unknown): NormalizedEvent {
   if (event === "push") {
     const parsed = pushPayloadSchema.safeParse(payload);
@@ -107,7 +103,7 @@ function normalizeEvent(event: string, payload: unknown): NormalizedEvent {
       occurredAt: data.head_commit?.timestamp
         ? new Date(data.head_commit.timestamp)
         : null,
-         pullRequestAction: null,
+      pullRequestAction: null,
     };
   }
 
@@ -129,16 +125,17 @@ function normalizeEvent(event: string, payload: unknown): NormalizedEvent {
       providerRepositoryId: String(data.repository.id),
       eventType: "pull_request",
       action: data.action,
-      summary: `Pull request #${data.pull_request.number}: ${data.pull_request.title}`.slice(
-        0,
-        500,
-      ),
+      summary:
+        `Pull request #${data.pull_request.number}: ${data.pull_request.title}`.slice(
+          0,
+          500,
+        ),
       actorLogin: data.sender?.login ?? null,
       htmlUrl: data.pull_request.html_url,
       occurredAt: data.pull_request.updated_at
         ? new Date(data.pull_request.updated_at)
         : null,
-      pullRequestAction: null,
+      pullRequestAction: data.action,
     };
   }
 
@@ -217,7 +214,11 @@ const webhookController: RequestHandler = async (req, res) => {
     );
   }
 
-  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+  if (
+    payload === null ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  ) {
     throw new AppError(
       400,
       "GITHUB_WEBHOOK_PAYLOAD_INVALID",
@@ -277,6 +278,28 @@ const webhookController: RequestHandler = async (req, res) => {
     })),
     skipDuplicates: true,
   });
+
+  const snapshotSyncActions = new Set([
+    "opened",
+    "reopened",
+    "synchronize",
+    "edited",
+    "ready_for_review",
+    "converted_to_draft",
+    "closed",
+  ]);
+
+  if (
+    normalized.eventType === "pull_request" &&
+    normalized.pullRequestAction &&
+    snapshotSyncActions.has(normalized.pullRequestAction)
+  ) {
+    await syncGitHubRepositoryPullRequestSnapshots(
+      installation.organizationId,
+      normalized.providerRepositoryId,
+      normalized.installationId,
+    );
+  }
 
   res.status(200).json({ received: true, stored: result.count });
 };

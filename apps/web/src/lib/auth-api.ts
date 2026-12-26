@@ -133,6 +133,7 @@ export type ProjectPullRequestOverlaps = {
       htmlUrl: string;
     }>;
   }>;
+  lastSyncedAt: string | null;
 };
 
 

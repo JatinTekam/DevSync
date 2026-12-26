@@ -500,6 +500,15 @@ export function ProjectDetailPage() {
                       Files changed by multiple open pull requests in the same
                       repository.
                     </CardDescription>
+                    {pullRequestOverlapsQuery.isSuccess && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {pullRequestOverlapsQuery.data.lastSyncedAt
+                          ? `Last synced ${new Date(
+                              pullRequestOverlapsQuery.data.lastSyncedAt,
+                            ).toLocaleString()}`
+                          : "Pull-request data has not synced yet."}
+                      </p>
+                    )}
                   </div>
                   <Button
                     type="button"
@@ -530,7 +539,17 @@ export function ProjectDetailPage() {
                 )}
 
                 {pullRequestOverlapsQuery.isSuccess &&
-                  pullRequestOverlapsQuery.data.pullRequests.length === 0 && (
+                  pullRequestOverlapsQuery.data.pullRequests.length === 0 &&
+                  pullRequestOverlapsQuery.data.lastSyncedAt === null && (
+                    <p className="text-sm text-muted-foreground">
+                      Pull-request data has not synced yet. Open or update a
+                      pull request to trigger the first sync.
+                    </p>
+                  )}
+
+                {pullRequestOverlapsQuery.isSuccess &&
+                  pullRequestOverlapsQuery.data.pullRequests.length === 0 &&
+                  pullRequestOverlapsQuery.data.lastSyncedAt !== null && (
                     <p className="text-sm text-muted-foreground">
                       No open pull requests found in this project’s linked
                       GitHub repositories.

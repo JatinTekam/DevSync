@@ -1,7 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles, type GitHubPullRequestWithFiles} from "../github/github.service.js";
+import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles} from "../github/github.service.js";
 import type {
   CreateProjectInput,
   UpdateProjectInput,
@@ -321,9 +321,18 @@ export async function syncGitHubRepositoryPullRequestSnapshots(
   return pullRequests.length;
 }
 
-type ProjectPullRequest = GitHubPullRequestWithFiles & {
+type ProjectPullRequest = {
   repositoryId: string;
   repositoryName: string;
+  number: number;
+  title: string;
+  htmlUrl: string;
+  author: string | null;
+  baseBranch: string;
+  headBranch: string;
+  draft: boolean;
+  updatedAt: string;
+  files: string[];
 };
 
 export async function listProjectPullRequestOverlaps(
@@ -340,64 +349,52 @@ export async function listProjectPullRequestOverlaps(
     select: {
       id: true,
       name: true,
-      remoteUrl: true,
+      lastPullRequestSyncedAt: true,
+      pullRequestSnapshots: {
+        select: {
+          number: true,
+          title: true,
+          htmlUrl: true,
+          author: true,
+          baseBranch: true,
+          headBranch: true,
+          draft: true,
+          providerUpdatedAt: true,
+          files: true,
+        },
+        orderBy: { providerUpdatedAt: "desc" },
+      },
     },
   });
 
-  if (repositories.length === 0) {
-    return { pullRequests: [], overlaps: [] };
-  }
-
-  const installations = await prisma.gitHubInstallation.findMany({
-    where: { organizationId },
-    select: { installationId: true },
-  });
-
-  if (installations.length === 0) {
-    throw new AppError(
-      404,
-      "GITHUB_NOT_CONNECTED",
-      "No GitHub installation is connected to this organization",
-    );
-  }
-
-  const pullRequests: ProjectPullRequest[] = [];
-
-  for (const repository of repositories) {
-    const { owner, repositoryName } = getGitHubOwnerAndRepository(
-      repository.remoteUrl,
-    );
-
-    let repositoryPullRequests: GitHubPullRequestWithFiles[] | null = null;
-
-    for (const installation of installations) {
-      repositoryPullRequests = await listOpenGitHubPullRequestsWithFiles(
-        installation.installationId,
-        owner,
-        repositoryName,
-      );
-
-      if (repositoryPullRequests !== null) {
-        break;
-      }
-    }
-
-    if (repositoryPullRequests === null) {
-      throw new AppError(
-        502,
-        "GITHUB_REPOSITORY_ACCESS_LOST",
-        `The connected GitHub installation cannot access ${owner}/${repositoryName}`,
-      );
-    }
-
-    pullRequests.push(
-      ...repositoryPullRequests.map((pullRequest) => ({
-        ...pullRequest,
+  const pullRequests: ProjectPullRequest[] = repositories.flatMap(
+    (repository) =>
+      repository.pullRequestSnapshots.map((snapshot) => ({
         repositoryId: repository.id,
         repositoryName: repository.name,
+        number: snapshot.number,
+        title: snapshot.title,
+        htmlUrl: snapshot.htmlUrl,
+        author: snapshot.author,
+        baseBranch: snapshot.baseBranch,
+        headBranch: snapshot.headBranch,
+        draft: snapshot.draft,
+        updatedAt: snapshot.providerUpdatedAt.toISOString(),
+        files: snapshot.files,
       })),
-    );
-  }
+  );
+
+  const syncedTimes = repositories.flatMap((repository) =>
+    repository.lastPullRequestSyncedAt
+      ? [repository.lastPullRequestSyncedAt.getTime()]
+      : [],
+  );
+
+  // Report a project sync time only when every linked GitHub repo has synced.
+  const lastSyncedAt =
+    repositories.length > 0 && syncedTimes.length === repositories.length
+      ? new Date(Math.min(...syncedTimes)).toISOString()
+      : null;
 
   const pullRequestsByFile = new Map<
     string,
@@ -449,6 +446,7 @@ export async function listProjectPullRequestOverlaps(
   }
 
   return {
+    lastSyncedAt,
     pullRequests: pullRequests.map(({ files, ...pullRequest }) => ({
       ...pullRequest,
       changedFileCount: files.length,
