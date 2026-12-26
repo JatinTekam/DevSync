@@ -4,6 +4,9 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import {
+  syncGitHubRepositoryPullRequestSnapshots,
+} from "../projects/project.service.js";
 
 type NormalizedEvent = {
   installationId: bigint;
@@ -14,6 +17,7 @@ type NormalizedEvent = {
   actorLogin: string | null;
   htmlUrl: string | null;
   occurredAt: Date | null;
+  pullRequestAction: string | null;
 };
 
 const pushPayloadSchema = z.object({
@@ -103,6 +107,7 @@ function normalizeEvent(event: string, payload: unknown): NormalizedEvent {
       occurredAt: data.head_commit?.timestamp
         ? new Date(data.head_commit.timestamp)
         : null,
+         pullRequestAction: null,
     };
   }
 
@@ -133,6 +138,7 @@ function normalizeEvent(event: string, payload: unknown): NormalizedEvent {
       occurredAt: data.pull_request.updated_at
         ? new Date(data.pull_request.updated_at)
         : null,
+      pullRequestAction: null,
     };
   }
 

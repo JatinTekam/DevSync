@@ -1,7 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles, type GitHubPullRequestWithFiles,} from "../github/github.service.js";
+import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles, type GitHubPullRequestWithFiles} from "../github/github.service.js";
 import type {
   CreateProjectInput,
   UpdateProjectInput,
@@ -249,6 +249,78 @@ function getGitHubOwnerAndRepository(remoteUrl: string) {
   return { owner: parts[0]!, repositoryName: parts[1]! };
 }
 
+export async function syncGitHubRepositoryPullRequestSnapshots(
+  organizationId: string,
+  providerRepositoryId: string,
+  installationId: bigint,
+) {
+  const repositories = await prisma.repository.findMany({
+    where: {
+      provider: "GITHUB",
+      providerRepositoryId,
+      project: { is: { organizationId } },
+    },
+    select: { id: true, remoteUrl: true },
+  });
+
+  if (repositories.length === 0) {
+    return 0;
+  }
+
+  const { owner, repositoryName } = getGitHubOwnerAndRepository(
+    repositories[0]!.remoteUrl,
+  );
+
+  const pullRequests = await listOpenGitHubPullRequestsWithFiles(
+    installationId,
+    owner,
+    repositoryName,
+  );
+
+  if (pullRequests === null) {
+    throw new AppError(
+      502,
+      "GITHUB_REPOSITORY_ACCESS_LOST",
+      "The GitHub installation cannot access this repository",
+    );
+  }
+
+  const syncedAt = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    for (const repository of repositories) {
+      await tx.gitHubPullRequestSnapshot.deleteMany({
+        where: { repositoryId: repository.id },
+      });
+
+      if (pullRequests.length > 0) {
+        await tx.gitHubPullRequestSnapshot.createMany({
+          data: pullRequests.map((pullRequest) => ({
+            repositoryId: repository.id,
+            number: pullRequest.number,
+            title: pullRequest.title.slice(0, 500),
+            htmlUrl: pullRequest.htmlUrl,
+            author: pullRequest.author,
+            baseBranch: pullRequest.baseBranch.slice(0, 255),
+            headBranch: pullRequest.headBranch.slice(0, 255),
+            draft: pullRequest.draft,
+            providerUpdatedAt: new Date(pullRequest.updatedAt),
+            files: pullRequest.files,
+            syncedAt,
+          })),
+        });
+      }
+
+      await tx.repository.update({
+        where: { id: repository.id },
+        data: { lastPullRequestSyncedAt: syncedAt },
+      });
+    }
+  });
+
+  return pullRequests.length;
+}
+
 type ProjectPullRequest = GitHubPullRequestWithFiles & {
   repositoryId: string;
   repositoryName: string;
@@ -389,3 +461,4 @@ export async function listProjectPullRequestOverlaps(
     overlaps,
   };
 }
+
