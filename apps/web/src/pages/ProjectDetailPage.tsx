@@ -6,6 +6,7 @@ import {
   deleteProject,
   getOrganizations,
   getProject,
+  getProjectPullRequestOverlaps,
   updateProject,
 } from "../lib/auth-api";
 import { useAuthStore } from "../stores/auth-store";
@@ -16,22 +17,23 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle
+  CardTitle,
 } from "../components/ui/card";
-import{
-Dialog,
-DialogClose,
-DialogContent,
-DialogDescription,
-DialogFooter,
-DialogHeader,
-DialogTitle,
-}from "../components/ui/dialog"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import {
   getAvailableGitHubRepositories,
   getProjectRepositories,
   linkGitHubRepository,
+  getProjectActivity,
 } from "../lib/auth-api";
 
 export function ProjectDetailPage() {
@@ -88,6 +90,35 @@ export function ProjectDetailPage() {
     },
   });
 
+  const activityQuery = useQuery({
+    queryKey: ["project-activity", organizationId, projectId],
+    enabled: Boolean(accessToken && organizationId && projectId),
+    refetchInterval: 30_000,
+    queryFn: () => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Project activity is unavailable.");
+      }
+
+      return getProjectActivity(accessToken, organizationId, projectId);
+    },
+  });
+
+  const pullRequestOverlapsQuery = useQuery({
+    queryKey: ["project-pull-request-overlaps", organizationId, projectId],
+    enabled: Boolean(accessToken && organizationId && projectId),
+    queryFn: () => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Pull request overlap data is unavailable.");
+      }
+
+      return getProjectPullRequestOverlaps(
+        accessToken,
+        organizationId,
+        projectId,
+      );
+    },
+  });
+
   const availableRepositoriesQuery = useQuery({
     queryKey: ["github-repositories", organizationId],
     enabled: Boolean(accessToken && organizationId && canManage),
@@ -115,9 +146,14 @@ export function ProjectDetailPage() {
     },
     onSuccess: async () => {
       setSelectedRepositoryId("");
-      await queryClient.invalidateQueries({
-        queryKey: ["project-repositories", organizationId, projectId],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["project-repositories", organizationId, projectId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["project-activity", organizationId, projectId],
+        }),
+      ]);
     },
   });
 
@@ -383,6 +419,240 @@ export function ProjectDetailPage() {
                 </CardContent>
               </Card>
             )}
+
+            <Card className="mt-8">
+              <CardHeader>
+                <CardTitle>Recent activity</CardTitle>
+                <CardDescription>
+                  GitHub pushes and pull requests for linked repositories.
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent>
+                {activityQuery.isPending && (
+                  <p className="text-sm text-muted-foreground">
+                    Loading activity...
+                  </p>
+                )}
+
+                {activityQuery.isError && (
+                  <p className="text-sm text-destructive" role="alert">
+                    Could not load project activity.
+                  </p>
+                )}
+
+                {activityQuery.isSuccess && activityQuery.data.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    No repository activity has been received yet.
+                  </p>
+                )}
+
+                {activityQuery.isSuccess && activityQuery.data.length > 0 && (
+                  <ul className="max-h-96 space-y-3 overflow-y-auto pr-2">
+                    {activityQuery.data.map((item) => (
+                      <li
+                        key={item.id}
+                        className="rounded-lg border border-border p-3"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="font-medium">{item.summary}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {item.repository.name}
+                              {item.actorLogin ? ` · ${item.actorLogin}` : ""}
+                              {item.action ? ` · ${item.action}` : ""}
+                            </p>
+                          </div>
+
+                          {item.htmlUrl && (
+                            <a
+                              href={item.htmlUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs text-primary underline"
+                            >
+                              View
+                            </a>
+                          )}
+                        </div>
+
+                        <time
+                          dateTime={item.occurredAt ?? item.receivedAt}
+                          className="mt-2 block text-xs text-muted-foreground"
+                        >
+                          {new Date(
+                            item.occurredAt ?? item.receivedAt,
+                          ).toLocaleString()}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="mt-8">
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <CardTitle>Pull request overlaps</CardTitle>
+                    <CardDescription className="mt-1">
+                      Files changed by multiple open pull requests in the same
+                      repository.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void pullRequestOverlapsQuery.refetch()}
+                    disabled={pullRequestOverlapsQuery.isFetching}
+                  >
+                    {pullRequestOverlapsQuery.isFetching
+                      ? "Checking..."
+                      : "Refresh"}
+                  </Button>
+                </div>
+              </CardHeader>
+
+              <CardContent>
+                {pullRequestOverlapsQuery.isPending && (
+                  <p className="text-sm text-muted-foreground">
+                    Checking open pull requests...
+                  </p>
+                )}
+
+                {pullRequestOverlapsQuery.isError && (
+                  <p className="text-sm text-destructive" role="alert">
+                    {pullRequestOverlapsQuery.error.message ||
+                      "Could not load pull request overlaps."}
+                  </p>
+                )}
+
+                {pullRequestOverlapsQuery.isSuccess &&
+                  pullRequestOverlapsQuery.data.pullRequests.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      No open pull requests found in this project’s linked
+                      GitHub repositories.
+                    </p>
+                  )}
+
+                {pullRequestOverlapsQuery.isSuccess &&
+                  pullRequestOverlapsQuery.data.pullRequests.length > 0 &&
+                  pullRequestOverlapsQuery.data.overlaps.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      No shared files found across{" "}
+                      {pullRequestOverlapsQuery.data.pullRequests.length} open
+                      pull request(s).
+                    </p>
+                  )}
+
+                {pullRequestOverlapsQuery.isSuccess &&
+                  pullRequestOverlapsQuery.data.overlaps.length > 0 && (
+                    <ul className="max-h-96 space-y-3 overflow-y-auto pr-2">
+                      {pullRequestOverlapsQuery.data.overlaps.map((overlap) => (
+                        <li
+                          key={`${overlap.repositoryId}:${overlap.filePath}`}
+                          className="rounded-lg border border-border p-3"
+                        >
+                          <p className="font-medium">{overlap.filePath}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {overlap.repositoryName}
+                          </p>
+
+                          <ul className="mt-3 space-y-1">
+                            {overlap.pullRequests.map((pullRequest) => (
+                              <li key={pullRequest.number}>
+                                <a
+                                  href={pullRequest.htmlUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-sm text-primary underline"
+                                >
+                                  PR #{pullRequest.number}: {pullRequest.title}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                {pullRequestOverlapsQuery.isSuccess &&
+                  pullRequestOverlapsQuery.data.pullRequests.length > 0 && (
+                    <section className="mt-6 border-t pt-5">
+                      <h3 className="mb-3 font-medium">
+                        Open pull requests (
+                        {pullRequestOverlapsQuery.data.pullRequests.length})
+                      </h3>
+
+                      <ul className="max-h-96 space-y-3 overflow-y-auto pr-2">
+                        {pullRequestOverlapsQuery.data.pullRequests.map(
+                          (pullRequest) => (
+                            <li
+                              key={`${pullRequest.repositoryId}:${pullRequest.number}`}
+                              className="rounded-lg border border-border p-3"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <a
+                                    href={pullRequest.htmlUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-medium text-primary underline"
+                                  >
+                                    PR #{pullRequest.number}:{" "}
+                                    {pullRequest.title}
+                                  </a>
+
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    {pullRequest.repositoryName}
+                                    {pullRequest.author
+                                      ? ` · ${pullRequest.author}`
+                                      : ""}
+                                  </p>
+
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    {pullRequest.headBranch} →{" "}
+                                    {pullRequest.baseBranch}
+                                    {" · "}
+                                    {pullRequest.changedFileCount} changed{" "}
+                                    {pullRequest.changedFileCount === 1
+                                      ? "file"
+                                      : "files"}
+                                  </p>
+                                </div>
+
+                                <div className="flex shrink-0 gap-2">
+                                  <Badge
+                                    variant={
+                                      pullRequest.draft
+                                        ? "secondary"
+                                        : "outline"
+                                    }
+                                  >
+                                    {pullRequest.draft ? "Draft" : "Open"}
+                                  </Badge>
+
+                                  {pullRequest.overlappingFiles.length > 0 && (
+                                    <Badge variant="destructive">
+                                      {pullRequest.overlappingFiles.length}{" "}
+                                      overlap
+                                      {pullRequest.overlappingFiles.length === 1
+                                        ? ""
+                                        : "s"}
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    </section>
+                  )}
+              </CardContent>
+            </Card>
 
             <Card className="mt-8">
               <CardHeader>

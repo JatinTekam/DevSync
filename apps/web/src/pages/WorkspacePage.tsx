@@ -151,7 +151,7 @@ export function WorkspacePage() {
 
           {accessToken && organizationsQuery.isLoading && (
             <ul
-              className="grid gap-4 md:grid-cols-2"
+              className="grid gap-6"
               aria-label="Loading organizations"
             >
               {[1, 2].map((item) => (
@@ -199,9 +199,9 @@ export function WorkspacePage() {
                 </CardContent>
               </Card>
             ) : (
-              <ul className="grid gap-4 md:grid-cols-2">
+              <ul className="grid gap-6">
                 {organizationsQuery.data.map(({ organization, role }) => (
-                  <li key={organization.id} className="space-y-4">
+                  <li key={organization.id} className="grid items-stretch gap-4 lg:grid-cols-2">
                     {accessToken ? (
                       <>
                         <OrganizationProjects

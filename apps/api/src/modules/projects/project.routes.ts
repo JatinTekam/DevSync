@@ -11,6 +11,7 @@ import {
   updateProjectSchema,
 } from "./project.schema.js";
 import {
+  listProjectActivityController,
   createProjectController,
   deleteProjectController,
   getProjectController,
@@ -18,6 +19,7 @@ import {
   listProjectRepositoriesController,
   listProjectsController,
   updateProjectController,
+  listProjectPullRequestOverlapsController,
 } from "./project.controller.js";
 
 export const projectRouter = Router({ mergeParams: true });
@@ -46,6 +48,11 @@ projectRouter.post(
   linkGitHubRepositoryController,
 );
 
+projectRouter.get(
+  "/:projectId/activity",
+  listProjectActivityController,
+);
+
 projectRouter.patch(
   "/:projectId",
   requireOrganizationManager,
@@ -57,5 +64,10 @@ projectRouter.delete(
   "/:projectId",
   requireOrganizationManager,
   deleteProjectController,
+);
+
+projectRouter.get(
+  "/:projectId/pull-request-overlaps",
+  listProjectPullRequestOverlapsController,
 );
 
