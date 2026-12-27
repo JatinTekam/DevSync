@@ -133,6 +133,7 @@ export type ProjectPullRequestOverlaps = {
       htmlUrl: string;
     }>;
   }>;
+  lastSyncedAt: string | null;
 };
 
 
@@ -419,6 +420,26 @@ export async function getProjectPullRequestOverlaps(
   return request<ProjectPullRequestOverlaps>(
     `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/pull-request-overlaps`,
     {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+}
+
+export async function syncProjectPullRequestSnapshots(
+  accessToken: string,
+  organizationId: string,
+  projectId: string,
+) {
+  return request<{
+    repositoriesSynced: number;
+    pullRequestsSynced: number;
+    syncedAt: string | null;
+  }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/pull-request-overlaps/sync`,
+    {
+      method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },

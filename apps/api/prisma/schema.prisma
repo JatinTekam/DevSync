@@ -97,6 +97,8 @@ model Repository {
   createdAt            DateTime    @default(now()) @db.Timestamptz(6)
   updatedAt            DateTime    @updatedAt @db.Timestamptz(6)
   githubWebhookEvents GitHubWebhookEvent[]
+  lastPullRequestSyncedAt DateTime? @db.Timestamptz(6)
+  pullRequestSnapshots    GitHubPullRequestSnapshot[]
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -148,4 +150,24 @@ model GitHubInstallation {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+}
+
+model GitHubPullRequestSnapshot {
+  id           String   @id @default(uuid()) @db.Uuid
+  repositoryId String   @db.Uuid
+  number       Int
+  title        String   @db.VarChar(500)
+  htmlUrl      String   @db.VarChar(500)
+  author       String?  @db.VarChar(255)
+  baseBranch   String   @db.VarChar(255)
+  headBranch   String   @db.VarChar(255)
+  draft        Boolean
+  providerUpdatedAt DateTime @db.Timestamptz(6)
+  files        String[] @default([])
+  syncedAt     DateTime @db.Timestamptz(6)
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, number])
+  @@index([repositoryId, syncedAt])
 }
