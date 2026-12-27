@@ -34,6 +34,7 @@ import {
   getProjectRepositories,
   linkGitHubRepository,
   getProjectActivity,
+  syncProjectPullRequestSnapshots,
 } from "../lib/auth-api";
 
 export function ProjectDetailPage() {
@@ -116,6 +117,25 @@ export function ProjectDetailPage() {
         organizationId,
         projectId,
       );
+    },
+  });
+
+  const syncPullRequestsMutation = useMutation({
+    mutationFn: () => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Project details are unavailable.");
+      }
+
+      return syncProjectPullRequestSnapshots(
+        accessToken,
+        organizationId,
+        projectId,
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["project-pull-request-overlaps", organizationId, projectId],
+      });
     },
   });
 
@@ -500,18 +520,45 @@ export function ProjectDetailPage() {
                       Files changed by multiple open pull requests in the same
                       repository.
                     </CardDescription>
+                    {pullRequestOverlapsQuery.isSuccess && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {pullRequestOverlapsQuery.data.lastSyncedAt
+                          ? `Last synced ${new Date(
+                              pullRequestOverlapsQuery.data.lastSyncedAt,
+                            ).toLocaleString()}`
+                          : "Pull-request data has not synced yet."}
+                      </p>
+                    )}
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void pullRequestOverlapsQuery.refetch()}
-                    disabled={pullRequestOverlapsQuery.isFetching}
-                  >
-                    {pullRequestOverlapsQuery.isFetching
-                      ? "Checking..."
-                      : "Refresh"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void pullRequestOverlapsQuery.refetch()}
+                      disabled={pullRequestOverlapsQuery.isFetching}
+                    >
+                      {pullRequestOverlapsQuery.isFetching
+                        ? "Loading..."
+                        : "Reload"}
+                    </Button>
+
+                    {canManage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => syncPullRequestsMutation.mutate()}
+                        disabled={
+                          syncPullRequestsMutation.isPending ||
+                          pullRequestOverlapsQuery.isFetching
+                        }
+                      >
+                        {syncPullRequestsMutation.isPending
+                          ? "Syncing..."
+                          : "Sync now"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </CardHeader>
 
@@ -529,8 +576,37 @@ export function ProjectDetailPage() {
                   </p>
                 )}
 
+                {syncPullRequestsMutation.isError && (
+                  <p className="mb-4 text-sm text-destructive" role="alert">
+                    {syncPullRequestsMutation.error.message ||
+                      "Could not sync pull requests from GitHub."}
+                  </p>
+                )}
+
+                {syncPullRequestsMutation.isSuccess && (
+                  <p
+                    className="mb-4 text-sm text-muted-foreground"
+                    role="status"
+                  >
+                    Synced {syncPullRequestsMutation.data.pullRequestsSynced}{" "}
+                    open pull request(s) across{" "}
+                    {syncPullRequestsMutation.data.repositoriesSynced}{" "}
+                    repository/repositories.
+                  </p>
+                )}
+
                 {pullRequestOverlapsQuery.isSuccess &&
-                  pullRequestOverlapsQuery.data.pullRequests.length === 0 && (
+                  pullRequestOverlapsQuery.data.pullRequests.length === 0 &&
+                  pullRequestOverlapsQuery.data.lastSyncedAt === null && (
+                    <p className="text-sm text-muted-foreground">
+                      Pull-request data has not synced yet. Open or update a
+                      pull request to trigger the first sync.
+                    </p>
+                  )}
+
+                {pullRequestOverlapsQuery.isSuccess &&
+                  pullRequestOverlapsQuery.data.pullRequests.length === 0 &&
+                  pullRequestOverlapsQuery.data.lastSyncedAt !== null && (
                     <p className="text-sm text-muted-foreground">
                       No open pull requests found in this project’s linked
                       GitHub repositories.

@@ -17,8 +17,10 @@ import type { LinkGitHubRepositoryInput } from "./project.schema.js";
 import {
   linkGitHubRepositoryToProject,
   listProjectRepositories,
-  listProjectActivity
+  listProjectActivity,
+  syncProjectPullRequestSnapshots 
 } from "./project.service.js";
+
 
 function getOrganizationId(value: unknown): string {
   if (typeof value !== "string") {
@@ -149,6 +151,19 @@ export const listProjectPullRequestOverlapsController: RequestHandler =
     const projectId = getProjectId(req.params.projectId);
 
     const result = await listProjectPullRequestOverlaps(
+      organizationId,
+      projectId,
+    );
+
+    res.status(200).json(result);
+  };
+
+  export const syncProjectPullRequestSnapshotsController: RequestHandler =
+  async (req, res) => {
+    const organizationId = getOrganizationId(res.locals.organizationId);
+    const projectId = getProjectId(req.params.projectId);
+
+    const result = await syncProjectPullRequestSnapshots(
       organizationId,
       projectId,
     );
