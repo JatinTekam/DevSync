@@ -1,11 +1,12 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles} from "../github/github.service.js";
+import { listOrganizationGitHubRepositories, listOpenGitHubPullRequestsWithFiles,type GitHubPullRequestWithFiles,} from "../github/github.service.js";
 import type {
   CreateProjectInput,
   UpdateProjectInput,
 } from "./project.schema.js";
+
 
 export class ProjectNotFoundError extends AppError {
   constructor() {
@@ -18,6 +19,11 @@ export class ProjectSlugConflictError extends AppError {
     super(409, "PROJECT_SLUG_CONFLICT", "A project with this slug already exists in the organization");
   }
 }
+
+type PullRequestSnapshotUpdate = {
+  repositoryId: string;
+  pullRequests: GitHubPullRequestWithFiles[];
+};
 
 function createSlug(name: string): string {
   const slug = name
@@ -249,6 +255,43 @@ function getGitHubOwnerAndRepository(remoteUrl: string) {
   return { owner: parts[0]!, repositoryName: parts[1]! };
 }
 
+
+async function persistPullRequestSnapshots(
+  updates: PullRequestSnapshotUpdate[],
+  syncedAt: Date,
+) {
+  await prisma.$transaction(async (tx) => {
+    for (const update of updates) {
+      await tx.gitHubPullRequestSnapshot.deleteMany({
+        where: { repositoryId: update.repositoryId },
+      });
+
+      if (update.pullRequests.length > 0) {
+        await tx.gitHubPullRequestSnapshot.createMany({
+          data: update.pullRequests.map((pullRequest) => ({
+            repositoryId: update.repositoryId,
+            number: pullRequest.number,
+            title: pullRequest.title.slice(0, 500),
+            htmlUrl: pullRequest.htmlUrl,
+            author: pullRequest.author,
+            baseBranch: pullRequest.baseBranch.slice(0, 255),
+            headBranch: pullRequest.headBranch.slice(0, 255),
+            draft: pullRequest.draft,
+            providerUpdatedAt: new Date(pullRequest.updatedAt),
+            files: pullRequest.files,
+            syncedAt,
+          })),
+        });
+      }
+
+      await tx.repository.update({
+        where: { id: update.repositoryId },
+        data: { lastPullRequestSyncedAt: syncedAt },
+      });
+    }
+  });
+}
+
 export async function syncGitHubRepositoryPullRequestSnapshots(
   organizationId: string,
   providerRepositoryId: string,
@@ -287,39 +330,95 @@ export async function syncGitHubRepositoryPullRequestSnapshots(
 
   const syncedAt = new Date();
 
-  await prisma.$transaction(async (tx) => {
-    for (const repository of repositories) {
-      await tx.gitHubPullRequestSnapshot.deleteMany({
-        where: { repositoryId: repository.id },
-      });
-
-      if (pullRequests.length > 0) {
-        await tx.gitHubPullRequestSnapshot.createMany({
-          data: pullRequests.map((pullRequest) => ({
-            repositoryId: repository.id,
-            number: pullRequest.number,
-            title: pullRequest.title.slice(0, 500),
-            htmlUrl: pullRequest.htmlUrl,
-            author: pullRequest.author,
-            baseBranch: pullRequest.baseBranch.slice(0, 255),
-            headBranch: pullRequest.headBranch.slice(0, 255),
-            draft: pullRequest.draft,
-            providerUpdatedAt: new Date(pullRequest.updatedAt),
-            files: pullRequest.files,
-            syncedAt,
-          })),
-        });
-      }
-
-      await tx.repository.update({
-        where: { id: repository.id },
-        data: { lastPullRequestSyncedAt: syncedAt },
-      });
-    }
-  });
+  await persistPullRequestSnapshots(
+    repositories.map((repository) => ({
+      repositoryId: repository.id,
+      pullRequests,
+    })),
+    syncedAt,
+  );
 
   return pullRequests.length;
 }
+
+export async function syncProjectPullRequestSnapshots(
+  organizationId: string,
+  projectId: string,
+) {
+  await getProject(organizationId, projectId);
+
+  const repositories = await prisma.repository.findMany({
+    where: { projectId, provider: "GITHUB" },
+    select: { id: true, remoteUrl: true },
+  });
+
+  if (repositories.length === 0) {
+    return {
+      repositoriesSynced: 0,
+      pullRequestsSynced: 0,
+      syncedAt: null,
+    };
+  }
+
+  const installations = await prisma.gitHubInstallation.findMany({
+    where: { organizationId },
+    select: { installationId: true },
+  });
+
+  if (installations.length === 0) {
+    throw new AppError(
+      404,
+      "GITHUB_NOT_CONNECTED",
+      "No GitHub installation is connected to this organization",
+    );
+  }
+
+  const updates: PullRequestSnapshotUpdate[] = [];
+
+  for (const repository of repositories) {
+    const { owner, repositoryName } = getGitHubOwnerAndRepository(
+      repository.remoteUrl,
+    );
+
+    let pullRequests: GitHubPullRequestWithFiles[] | null = null;
+
+    for (const installation of installations) {
+      pullRequests = await listOpenGitHubPullRequestsWithFiles(
+        installation.installationId,
+        owner,
+        repositoryName,
+      );
+
+      if (pullRequests !== null) {
+        break;
+      }
+    }
+
+    if (pullRequests === null) {
+      throw new AppError(
+        502,
+        "GITHUB_REPOSITORY_ACCESS_LOST",
+        `No connected GitHub installation can access ${owner}/${repositoryName}`,
+      );
+    }
+
+    updates.push({ repositoryId: repository.id, pullRequests });
+  }
+
+  const syncedAt = new Date();
+  await persistPullRequestSnapshots(updates, syncedAt);
+
+  return {
+    repositoriesSynced: updates.length,
+    pullRequestsSynced: updates.reduce(
+      (count, update) => count + update.pullRequests.length,
+      0,
+    ),
+    syncedAt: syncedAt.toISOString(),
+  };
+}
+
+
 
 type ProjectPullRequest = {
   repositoryId: string;

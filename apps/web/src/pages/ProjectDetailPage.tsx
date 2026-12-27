@@ -34,6 +34,7 @@ import {
   getProjectRepositories,
   linkGitHubRepository,
   getProjectActivity,
+  syncProjectPullRequestSnapshots,
 } from "../lib/auth-api";
 
 export function ProjectDetailPage() {
@@ -116,6 +117,25 @@ export function ProjectDetailPage() {
         organizationId,
         projectId,
       );
+    },
+  });
+
+  const syncPullRequestsMutation = useMutation({
+    mutationFn: () => {
+      if (!accessToken || !organizationId || !projectId) {
+        throw new Error("Project details are unavailable.");
+      }
+
+      return syncProjectPullRequestSnapshots(
+        accessToken,
+        organizationId,
+        projectId,
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["project-pull-request-overlaps", organizationId, projectId],
+      });
     },
   });
 
@@ -510,17 +530,35 @@ export function ProjectDetailPage() {
                       </p>
                     )}
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void pullRequestOverlapsQuery.refetch()}
-                    disabled={pullRequestOverlapsQuery.isFetching}
-                  >
-                    {pullRequestOverlapsQuery.isFetching
-                      ? "Checking..."
-                      : "Refresh"}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void pullRequestOverlapsQuery.refetch()}
+                      disabled={pullRequestOverlapsQuery.isFetching}
+                    >
+                      {pullRequestOverlapsQuery.isFetching
+                        ? "Loading..."
+                        : "Reload"}
+                    </Button>
+
+                    {canManage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => syncPullRequestsMutation.mutate()}
+                        disabled={
+                          syncPullRequestsMutation.isPending ||
+                          pullRequestOverlapsQuery.isFetching
+                        }
+                      >
+                        {syncPullRequestsMutation.isPending
+                          ? "Syncing..."
+                          : "Sync now"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </CardHeader>
 
@@ -535,6 +573,25 @@ export function ProjectDetailPage() {
                   <p className="text-sm text-destructive" role="alert">
                     {pullRequestOverlapsQuery.error.message ||
                       "Could not load pull request overlaps."}
+                  </p>
+                )}
+
+                {syncPullRequestsMutation.isError && (
+                  <p className="mb-4 text-sm text-destructive" role="alert">
+                    {syncPullRequestsMutation.error.message ||
+                      "Could not sync pull requests from GitHub."}
+                  </p>
+                )}
+
+                {syncPullRequestsMutation.isSuccess && (
+                  <p
+                    className="mb-4 text-sm text-muted-foreground"
+                    role="status"
+                  >
+                    Synced {syncPullRequestsMutation.data.pullRequestsSynced}{" "}
+                    open pull request(s) across{" "}
+                    {syncPullRequestsMutation.data.repositoriesSynced}{" "}
+                    repository/repositories.
                   </p>
                 )}
 

@@ -20,6 +20,7 @@ import {
   listProjectsController,
   updateProjectController,
   listProjectPullRequestOverlapsController,
+  syncProjectPullRequestSnapshotsController,
 } from "./project.controller.js";
 
 export const projectRouter = Router({ mergeParams: true });
@@ -71,3 +72,8 @@ projectRouter.get(
   listProjectPullRequestOverlapsController,
 );
 
+projectRouter.post(
+  "/:projectId/pull-request-overlaps/sync",
+  requireOrganizationManager,
+  syncProjectPullRequestSnapshotsController,
+);
